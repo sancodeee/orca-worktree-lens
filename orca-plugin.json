@@ -2,9 +2,9 @@
   "manifestVersion": 2,
   "id": "worktree-visibility",
   "name": "Worktree Lens / 工作树视图",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "在 macOS 上使用 Orca 的设置按项目显示或隐藏外部工作树。 Show or hide external worktrees by project in Orca on macOS.",
-  "repository": "https://github.com/sancodeee/orca-worktree-visibility",
+  "repository": "https://github.com/sancodeee/orca-worktree-lens",
   "license": "MIT",
   "engines": {
     "orca": ">=1.4.287"

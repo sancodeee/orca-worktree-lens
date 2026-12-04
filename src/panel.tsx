@@ -2,20 +2,23 @@ import {
   atom,
   Box,
   Button,
+  Callout,
   Checkbox,
   EmptyState,
+  Heading,
   Input,
   List,
   ListItem,
   plugin,
-  RadioGroup,
   read,
   Row,
   Select,
   Separator,
   set,
-  Spinner,
+  Skeleton,
   Stack,
+  Tab,
+  Tabs,
   Text,
   type PanelContext
 } from 'orca'
@@ -129,10 +132,24 @@ export function setup(ctx: PanelContext): () => void {
   return () => clearInterval(timer)
 }
 
+function chooseFilter(value: string): void {
+  const option = visibilityFilters.find(candidate => candidate.value === value)
+  if (!option || option.value === read(filter)) return
+  set(filter, option.value)
+  set(selected, [])
+}
+
+function updateSearch(value: string): void {
+  set(search, value)
+  set(selected, [])
+}
+
 export default function Panel() {
   const snapshot = read(worktrees)
   const rows = snapshot ?? []
-  const failure = read(actionError) || read(readError)
+  const actionFailure = read(actionError)
+  const readFailure = read(readError)
+  const failure = actionFailure || readFailure
   const feedback = read(message)
   const query = read(search).trim().toLowerCase()
   const mode = read(filter)
@@ -143,8 +160,10 @@ export default function Panel() {
       (row.name.toLowerCase().includes(query) || row.path.toLowerCase().includes(query))
   )
   const selection = new Set(read(selected))
-  const selectedRows = displayed.filter(row => selection.has(row.path))
   const selectable = displayed.filter(row => row.action)
+  const selectedRows = selectable.filter(row => selection.has(row.path))
+  const pathsToShow = selectedRows.filter(row => row.action === 'show').map(row => row.path)
+  const pathsToHide = selectedRows.filter(row => row.action === 'hide').map(row => row.path)
   const nameCounts = new Map<string, number>()
   for (const row of rows) nameCounts.set(row.name, (nameCounts.get(row.name) ?? 0) + 1)
   const locked = read(busy)
@@ -157,96 +176,33 @@ export default function Panel() {
     ? '没有本机 Git 项目'
     : query
       ? '没有符合条件的工作树'
-      : '当前项目没有' + listLabel
+      : mode === 'all'
+        ? '当前项目没有外部工作树'
+        : '当前项目没有' + listLabel
 
-  return (
+  const results = (
     <Stack gap="sm">
-      <Row gap="xs" align="end">
-        <Select
-          label="项目"
-          value={read(project)}
-          options={options}
-          disabled={locked}
-          onChange={chooseProject}
-        />
-        <Button variant="ghost" size="sm" icon="refresh" disabled={locked} onPress={loadProjects}>
-          刷新
-        </Button>
-      </Row>
-      <RadioGroup
-        label="显示状态"
-        orientation="horizontal"
-        value={mode}
-        options={visibilityFilters.map(({ value, label }) => ({
-          value,
-          label: `${label} ${counts[value]}`
-        }))}
-        onChange={value => {
-          const option = visibilityFilters.find(candidate => candidate.value === value)
-          if (option) {
-            set(filter, option.value)
-            set(selected, [])
-          }
-        }}
-      />
-      <Input
-        label="搜索工作树"
-        labelHidden
-        type="search"
-        placeholder="搜索名称或路径"
-        value={read(search)}
-        onChange={value => {
-          set(search, value)
-          set(selected, [])
-        }}
-      />
-      {selectable.length > 0 && (
-        <Checkbox
-          label="全选结果"
-          checked={selectable.every(row => selection.has(row.path))}
-          disabled={locked}
-          onChange={checked => set(selected, checked ? selectable.map(row => row.path) : [])}
-        />
-      )}
-      {selectedRows.length > 0 && (
-        <Row gap="xs" wrap>
-          <Text muted size="sm">
-            已选 {selectedRows.length} 项
-          </Text>
-          <Button
-            size="sm"
-            disabled={locked || !selectedRows.some(row => row.action === 'show')}
-            onPress={() =>
-              changeVisibility(
-                selectedRows.filter(row => row.action === 'show').map(row => row.path),
-                true
-              )
-            }
-          >
-            显示选中
-          </Button>
-          <Button
-            size="sm"
-            disabled={locked || !selectedRows.some(row => row.action === 'hide')}
-            onPress={() =>
-              changeVisibility(
-                selectedRows.filter(row => row.action === 'hide').map(row => row.path),
-                false
-              )
-            }
-          >
-            隐藏选中
-          </Button>
-        </Row>
-      )}
       {failure && (
-        <Text tone="danger" size="sm">
-          {failure}
-        </Text>
+        <Callout tone="danger" title={actionFailure ? '可见性变更未完成' : '无法读取 Orca 工作树'}>
+          <Text size="sm">{failure}</Text>
+        </Callout>
       )}
       {(feedback || undoAction) && (
-        <Row gap="xs" wrap>
-          <Text size="sm">{feedback}</Text>
+        <Box
+          direction="row"
+          align="center"
+          justify="between"
+          gap="xs"
+          paddingX="sm"
+          paddingY="xs"
+          radius="md"
+          background={feedback ? 'success' : 'muted'}
+        >
+          {feedback && (
+            <Text tone="success" size="sm" weight="medium">
+              {feedback}
+            </Text>
+          )}
           {undoAction && (
             <Button
               size="sm"
@@ -257,67 +213,183 @@ export default function Panel() {
               撤销
             </Button>
           )}
-        </Row>
+        </Box>
       )}
-      <Separator />
       {snapshot === null ? (
-        read(readError) ? null : (
-          <Spinner label="正在读取 Orca 工作树" />
-        )
+        !readFailure && <Skeleton label="正在读取 Orca 工作树" lines={3} />
       ) : displayed.length === 0 ? (
-        <EmptyState title={emptyTitle} />
+        <EmptyState title={emptyTitle} icon={query ? 'search' : 'folder'}>
+          {query ? (
+            <Button size="sm" onPress={() => updateSearch('')}>
+              清除搜索
+            </Button>
+          ) : rows.length > 0 && mode !== 'all' ? (
+            <Button size="sm" onPress={() => chooseFilter('all')}>
+              查看全部
+            </Button>
+          ) : null}
+        </EmptyState>
       ) : (
-        <List label={listLabel}>
-          {displayed.map(row => (
-            <ListItem key={row.path}>
-              <Box direction="row" align="center" gap="sm" width="100%">
-                <Box grow minWidth={0} gap="xs">
-                  {row.action ? (
-                    <Checkbox
-                      label={row.name}
-                      description={row.visible ? '侧栏已显示' : '侧栏已隐藏'}
-                      checked={selection.has(row.path)}
-                      disabled={locked}
-                      onChange={checked => {
-                        set(
-                          selected,
-                          checked
-                            ? [...new Set([...read(selected), row.path])]
-                            : read(selected).filter(path => path !== row.path)
-                        )
-                      }}
-                    />
-                  ) : (
-                    <Stack gap="xs">
-                      <Text weight="semibold">{row.name}</Text>
-                      <Text muted size="xs">
-                        由 Orca 来源设置显示
-                      </Text>
-                    </Stack>
-                  )}
-                  {(nameCounts.get(row.name) ?? 0) > 1 && (
-                    <Text muted size="xs" truncate>
-                      {row.path}
-                    </Text>
-                  )}
-                </Box>
-                {row.action && (
-                  <Box shrink={false}>
+        <>
+          {(selectable.length > 0 || query) && (
+            <Box
+              gap="xs"
+              paddingX="md"
+              paddingY="xs"
+              radius="md"
+              background={selectedRows.length > 0 ? 'accent' : 'none'}
+            >
+              <Row gap="xs" align="center" justify="between" wrap>
+                {selectable.length > 0 && (
+                  <Checkbox
+                    label="全选结果"
+                    checked={selectable.every(row => selection.has(row.path))}
+                    disabled={locked}
+                    onChange={checked =>
+                      set(selected, checked ? selectable.map(row => row.path) : [])
+                    }
+                  />
+                )}
+                {selectedRows.length > 0 ? (
+                  <Text size="sm" tone="accent" weight="medium">
+                    {`已选 ${selectedRows.length} 项`}
+                  </Text>
+                ) : (
+                  query && <Text muted size="sm">{`${displayed.length} 个结果`}</Text>
+                )}
+              </Row>
+              {selectedRows.length > 0 && (
+                <Row gap="xs" wrap>
+                  {pathsToShow.length > 0 && (
                     <Button
                       size="sm"
+                      tone="accent"
                       disabled={locked}
-                      tooltip={row.path}
-                      onPress={() => changeVisibility([row.path], row.action === 'show')}
+                      onPress={() => changeVisibility(pathsToShow, true)}
                     >
-                      {row.action === 'show' ? '显示' : '隐藏'}
+                      显示选中
                     </Button>
+                  )}
+                  {pathsToHide.length > 0 && (
+                    <Button
+                      size="sm"
+                      tone="accent"
+                      disabled={locked}
+                      onPress={() => changeVisibility(pathsToHide, false)}
+                    >
+                      隐藏选中
+                    </Button>
+                  )}
+                </Row>
+              )}
+            </Box>
+          )}
+          <Separator />
+          <List label={listLabel}>
+            {displayed.map(row => (
+              <ListItem key={row.path}>
+                <Box
+                  direction="row"
+                  align="center"
+                  gap="xs"
+                  width="100%"
+                  minHeight={32}
+                  paddingX="xs"
+                  radius="md"
+                  background={row.action && selection.has(row.path) ? 'accent' : 'none'}
+                >
+                  <Box grow minWidth={0} gap="xs">
+                    {row.action ? (
+                      <Checkbox
+                        label={row.name}
+                        description={
+                          mode === 'all' ? (row.visible ? '侧栏已显示' : '侧栏已隐藏') : undefined
+                        }
+                        checked={selection.has(row.path)}
+                        disabled={locked}
+                        onChange={checked => {
+                          set(
+                            selected,
+                            checked
+                              ? [...new Set([...read(selected), row.path])]
+                              : read(selected).filter(path => path !== row.path)
+                          )
+                        }}
+                      />
+                    ) : (
+                      <Stack gap="xs">
+                        <Text weight="semibold">{row.name}</Text>
+                        <Text muted size="xs">
+                          由 Orca 来源设置显示
+                        </Text>
+                      </Stack>
+                    )}
+                    {(nameCounts.get(row.name) ?? 0) > 1 && (
+                      <Text muted size="xs" truncate>
+                        {row.path}
+                      </Text>
+                    )}
                   </Box>
-                )}
-              </Box>
-            </ListItem>
-          ))}
-        </List>
+                  {row.action && (
+                    <Box shrink={false}>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={locked}
+                        tooltip={row.path}
+                        onPress={() => changeVisibility([row.path], row.action === 'show')}
+                      >
+                        {row.action === 'show' ? '显示' : '隐藏'}
+                      </Button>
+                    </Box>
+                  )}
+                </Box>
+              </ListItem>
+            ))}
+          </List>
+        </>
       )}
+    </Stack>
+  )
+
+  return (
+    <Stack gap="md">
+      <Row gap="sm" align="center" justify="between" wrap>
+        <Heading level={2}>工作树可见性</Heading>
+        <Button variant="ghost" size="sm" icon="refresh" disabled={locked} onPress={loadProjects}>
+          刷新
+        </Button>
+      </Row>
+      <Box background="muted" border radius="lg" padding="sm" gap="sm">
+        <Select
+          label="项目"
+          placeholder="选择项目"
+          value={read(project)}
+          options={options}
+          disabled={locked || options.length === 0}
+          onChange={chooseProject}
+        />
+        <Input
+          label="搜索工作树"
+          labelHidden
+          type="search"
+          placeholder="搜索名称或路径"
+          value={read(search)}
+          disabled={options.length === 0}
+          onChange={updateSearch}
+        />
+      </Box>
+      <Tabs label="显示状态" value={mode} onChange={chooseFilter}>
+        {visibilityFilters.map(({ value, label }) => (
+          <Tab
+            key={value}
+            value={value}
+            label={snapshot === null ? label : `${label} ${counts[value]}`}
+          >
+            {value === mode && results}
+          </Tab>
+        ))}
+      </Tabs>
     </Stack>
   )
 }

@@ -1,0 +1,15 @@
+import type { Worktree } from './visibility.ts'
+
+export type Project = { id: string; name: string }
+export type VisibilityResult = { worktrees: Worktree[]; changed: string[]; blocked: string[] }
+
+declare module 'orca' {
+  interface PluginRequests {
+    'visibility.projects': { output: Project[] }
+    'visibility.list': { input: { repoId: string }; output: Worktree[] }
+    'visibility.set': {
+      input: { repoId: string; paths: string[]; show: boolean }
+      output: VisibilityResult
+    }
+  }
+}

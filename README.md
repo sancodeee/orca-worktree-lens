@@ -1,4 +1,4 @@
-# Orca 工作树可见性
+# Worktree Lens / 工作树视图
 
 在 Orca 右侧栏按项目管理外部 Git 工作树。支持按名称或路径搜索、筛选已显示或已隐藏的工作树、逐条或批量操作，以及撤销最近一次操作。
 
@@ -14,7 +14,7 @@
 orca plugin install sancodeee/orca-worktree-visibility
 ```
 
-插件通过 Orca 随附的本机运行时读取 Git 项目并更新工作树可见性，因此安装时需要按 Orca 提示确认受信任 worker 权限。安装后，打开右侧栏的筛选图标即可进入 **工作树可见性**。
+插件通过 Orca 随附的本机运行时读取 Git 项目并更新工作树可见性，因此安装时需要按 Orca 提示确认受信任 worker 权限。安装后，打开右侧栏的筛选图标即可进入 **工作树视图**。
 
 ## 使用
 
@@ -65,7 +65,7 @@ npx --yes prettier@3.9.6 --ignore-path .gitignore --check .
 
 ## English
 
-Worktree Visibility manages external Git worktrees from Orca’s right sidebar and uses the same visibility settings as Orca. The panel follows Orca’s interface language and supports Simplified Chinese and English. Other languages use English.
+Worktree Lens manages external Git worktrees from Orca’s right sidebar and uses the same visibility settings as Orca. The panel follows Orca’s interface language and supports Simplified Chinese and English. Other languages use English.
 
 On macOS with Orca 1.4.287 or later, run `orca plugin install sancodeee/orca-worktree-visibility`. The plugin uses Orca’s bundled local runtime to read Git projects and update visibility. Approve the trusted worker when Orca prompts.
 

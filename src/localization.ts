@@ -3,7 +3,7 @@ function worktreeCount(count: number): string {
 }
 
 const english = {
-  title: 'Worktree Visibility',
+  title: 'Worktree Lens',
   project: 'Project',
   chooseProject: 'Select a project',
   search: 'Search worktrees',
@@ -62,7 +62,7 @@ const english = {
 type PanelText = typeof english
 
 const chinese: PanelText = {
-  title: '工作树可见性',
+  title: '工作树视图',
   project: '项目',
   chooseProject: '选择项目',
   search: '搜索工作树',

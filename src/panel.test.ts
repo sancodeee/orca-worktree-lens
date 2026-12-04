@@ -26,6 +26,7 @@ test('the display status selector filters only the active project and combines w
   const status = { label: '显示状态' }
 
   try {
+    assert.ok(panel.find({ type: 'Heading', text: '工作树视图' }))
     assert.equal(panel.valueOf(status), 'all')
     await panel.select(status, 'shown')
     assert.ok(panel.find({ label: 'Guide' }))
@@ -199,7 +200,7 @@ test('English Orca renders the worktree controls and operation feedback in Engli
   const status = { label: 'Visibility' }
 
   try {
-    assert.ok(panel.find({ type: 'Heading', text: 'Worktree Visibility' }))
+    assert.ok(panel.find({ type: 'Heading', text: 'Worktree Lens' }))
     assert.equal(panel.valueOf({ label: 'Project' }), 'docs')
     assert.ok(panel.find({ type: 'Tab', label: 'All 2' }))
     assert.ok(panel.find({ type: 'Tab', label: 'Hidden 1' }))

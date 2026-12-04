@@ -8,6 +8,7 @@ import {
   List,
   ListItem,
   plugin,
+  RadioGroup,
   read,
   Row,
   Select,
@@ -21,7 +22,13 @@ import {
 import type { Project } from './protocol.ts'
 import type { Worktree } from './visibility.ts'
 
-type Filter = 'all' | 'shown' | 'hidden'
+const visibilityFilters = [
+  { value: 'all', label: '全部' },
+  { value: 'shown', label: '已显示' },
+  { value: 'hidden', label: '已隐藏' }
+] as const
+
+type Filter = (typeof visibilityFilters)[number]['value']
 type Undo = { paths: string[]; show: boolean }
 const projects = atom<Project[]>([])
 const project = atom('')
@@ -144,7 +151,13 @@ export default function Panel() {
   const undoAction = read(undo)
   const options = read(projects).map(item => ({ value: item.id, label: item.name }))
   const counts = { all: rows.length, shown, hidden: rows.length - shown }
-  const labels = { all: '全部', shown: '已显示', hidden: '已隐藏' }
+  const listLabel =
+    mode === 'all' ? '工作树' : mode === 'shown' ? '已显示的工作树' : '已隐藏的工作树'
+  const emptyTitle = !options.length
+    ? '没有本机 Git 项目'
+    : query
+      ? '没有符合条件的工作树'
+      : '当前项目没有' + listLabel
 
   return (
     <Stack gap="sm">
@@ -160,21 +173,22 @@ export default function Panel() {
           刷新
         </Button>
       </Row>
-      <Row gap="xs" wrap>
-        {(['all', 'shown', 'hidden'] as const).map(value => (
-          <Button
-            key={value}
-            variant={mode === value ? 'outline' : 'ghost'}
-            size="sm"
-            onPress={() => {
-              set(filter, value)
-              set(selected, [])
-            }}
-          >
-            {labels[value]} {counts[value]}
-          </Button>
-        ))}
-      </Row>
+      <RadioGroup
+        label="显示状态"
+        orientation="horizontal"
+        value={mode}
+        options={visibilityFilters.map(({ value, label }) => ({
+          value,
+          label: `${label} ${counts[value]}`
+        }))}
+        onChange={value => {
+          const option = visibilityFilters.find(candidate => candidate.value === value)
+          if (option) {
+            set(filter, option.value)
+            set(selected, [])
+          }
+        }}
+      />
       <Input
         label="搜索工作树"
         labelHidden
@@ -251,9 +265,9 @@ export default function Panel() {
           <Spinner label="正在读取 Orca 工作树" />
         )
       ) : displayed.length === 0 ? (
-        <EmptyState title={options.length ? '没有符合条件的工作树' : '没有本机 Git 项目'} />
+        <EmptyState title={emptyTitle} />
       ) : (
-        <List label="工作树">
+        <List label={listLabel}>
           {displayed.map(row => (
             <ListItem key={row.path}>
               <Box direction="row" align="center" gap="sm" width="100%">

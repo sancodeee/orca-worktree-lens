@@ -19,7 +19,7 @@ orca plugin dev load .
 ## 使用
 
 1. 选择本机 Git 项目。
-2. 可按名称或路径搜索，也可用「全部」「已显示」「已隐藏」筛选。
+2. 在「显示状态」选择「全部」「已显示」或「已隐藏」。还可以在筛选结果中按名称或路径搜索。
 3. 点某一行的「显示」或「隐藏」。批量操作时，先勾选条目，再使用「显示选中」或「隐藏选中」。
 4. 操作成功后可点「撤销」。在其他面板修改可见性后，也可点「刷新」立即读取。
 
@@ -38,7 +38,7 @@ Orca 会重新加载开发插件。需要手动加载最新代码时，运行 `o
 ## 开发与验证
 
 ```sh
-node --test src/visibility.test.ts
+orca plugin test .
 orca plugin validate .
 npx --yes prettier@3.9.6 --ignore-path .gitignore --check .
 ```

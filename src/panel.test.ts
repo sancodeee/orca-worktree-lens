@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { mockHost, mount, test } from 'orca/testing'
+import { hostError, mockHost, mount, test } from 'orca/testing'
+import { visibilityError } from './localization.ts'
 import * as panelModule from './panel.tsx'
 import type { Worktree } from './visibility.ts'
 
@@ -21,7 +22,7 @@ test('the display status selector filters only the active project and combines w
       'visibility.list': ({ repoId }) => projectWorktrees[repoId]
     }
   })
-  const panel = await mount(panelModule, { host })
+  const panel = await mount(panelModule, { host, locale: 'zh-CN' })
   const status = { label: '显示状态' }
 
   try {
@@ -87,7 +88,7 @@ test('bulk actions update worktree visibility and can be undone from their feedb
       }
     }
   })
-  const panel = await mount(panelModule, { host })
+  const panel = await mount(panelModule, { host, locale: 'zh-Hans-CN' })
   const status = { label: '显示状态' }
 
   try {
@@ -137,7 +138,7 @@ test('manual refresh dismisses operation feedback and shows progress until it re
       }
     }
   })
-  const panel = await mount(panelModule, { host, visible: false })
+  const panel = await mount(panelModule, { host, locale: 'zh-CN', visible: false })
   const feedback = { type: 'Text', text: '已隐藏 1 项' }
   const undo = { type: 'Button', text: '撤销' }
   const spinner = { type: 'Spinner', label: '正在刷新工作树' }
@@ -173,5 +174,78 @@ test('manual refresh dismisses operation feedback and shows progress until it re
     assert.deepEqual(panel.errors, [])
   } finally {
     await panel.unmount()
+  }
+})
+
+test('English Orca renders the worktree controls and operation feedback in English', async () => {
+  let worktrees: Worktree[] = [
+    { name: 'Guide', path: '/docs/guide', visible: true, action: null },
+    { name: 'Draft', path: '/docs/draft', visible: false, action: 'show' }
+  ]
+  const host = mockHost({
+    requests: {
+      'visibility.projects': [{ id: 'docs', name: 'Documentation' }],
+      'visibility.list': () => worktrees,
+      'visibility.set': ({ paths, show }) => {
+        assert.deepEqual(paths, ['/docs/draft'])
+        worktrees = worktrees.map(row =>
+          paths.includes(row.path) ? { ...row, visible: show, action: show ? 'hide' : 'show' } : row
+        )
+        return { worktrees, changed: paths, blocked: [] }
+      }
+    }
+  })
+  const panel = await mount(panelModule, { host, locale: 'en-GB' })
+  const status = { label: 'Visibility' }
+
+  try {
+    assert.ok(panel.find({ type: 'Heading', text: 'Worktree Visibility' }))
+    assert.equal(panel.valueOf({ label: 'Project' }), 'docs')
+    assert.ok(panel.find({ type: 'Tab', label: 'All 2' }))
+    assert.ok(panel.find({ type: 'Tab', label: 'Hidden 1' }))
+    assert.ok(panel.find({ type: 'Text', text: 'Shown by Orca source settings' }))
+    assert.doesNotMatch(JSON.stringify(panel.tree()), /\p{Script=Han}/u)
+
+    await panel.select(status, 'hidden')
+    await panel.type({ label: 'Search worktrees' }, 'missing')
+    assert.ok(panel.find({ label: 'No matching worktrees' }))
+    await panel.press({ type: 'Button', text: 'Clear search' })
+    await panel.press({ type: 'Button', text: 'Show' })
+    assert.ok(panel.find({ type: 'Text', text: 'Shown 1 worktree' }))
+    assert.ok(panel.find({ label: 'No hidden worktrees in this project' }))
+
+    await panel.press({ type: 'Button', text: 'Undo' })
+    assert.ok(panel.find({ type: 'Text', text: 'Undid changes to 1 worktree' }))
+    assert.ok(panel.find({ label: 'Draft' }))
+    assert.doesNotMatch(JSON.stringify(panel.tree()), /\p{Script=Han}/u)
+    assert.deepEqual(panel.errors, [])
+  } finally {
+    await panel.unmount()
+  }
+})
+
+test('worktree read errors use the panel language and English as a fallback', async () => {
+  const cases = [
+    ['zh-CN', 'Orca 暂时无法确认工作树状态，请刷新重试。'],
+    ['fr-FR', 'Orca could not confirm worktree visibility. Refresh and try again.']
+  ] as const
+
+  for (const [locale, message] of cases) {
+    const host = mockHost({
+      requests: {
+        'visibility.projects': [{ id: 'docs', name: 'Documentation' }],
+        'visibility.list': () => {
+          const failure = visibilityError('visibility_status_unconfirmed')
+          throw hostError('action_failed', failure.message)
+        }
+      }
+    })
+    const panel = await mount(panelModule, { host, locale })
+    try {
+      assert.ok(panel.find({ type: 'Text', text: message }))
+      assert.deepEqual(panel.errors, [])
+    } finally {
+      await panel.unmount()
+    }
   }
 })

@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
+import { visibilityError } from './localization.ts'
 import type { DetectedWorktree } from './visibility.ts'
 
 export type Repo = {
@@ -21,7 +22,7 @@ let client: Runtime | undefined
 
 function runtimeClient(): Runtime {
   if (client) return client
-  if (process.platform !== 'darwin') throw new Error('当前插件支持本机 macOS Orca。')
+  if (process.platform !== 'darwin') throw visibilityError('visibility_unsupported_platform')
   const bundle = process.execPath.match(/^(.+?\.app)\/Contents\//)?.[1] || '/Applications/Orca.app'
   const modulePath = join(bundle, 'Contents/Resources/app.asar.unpacked/out/cli/runtime/client.js')
   try {
@@ -32,7 +33,7 @@ function runtimeClient(): Runtime {
     client = connected
     return connected
   } catch {
-    throw new Error('当前安装的 Orca 未提供兼容的本机连接。')
+    throw visibilityError('visibility_incompatible_runtime')
   }
 }
 
@@ -55,9 +56,9 @@ export async function listProjects() {
 }
 
 export async function readRepo(id: string): Promise<Repo> {
-  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(id)) throw new Error('项目标识无效。')
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(id)) throw visibilityError('visibility_invalid_project')
   const { repo } = await call<{ repo: Repo }>('repo.show', { repo: 'id:' + id })
-  if (!repo || !isLocalGit(repo)) throw new Error('请选择本机 Git 项目。')
+  if (!repo || !isLocalGit(repo)) throw visibilityError('visibility_nonlocal_project')
   return repo
 }
 
@@ -67,7 +68,7 @@ export async function detectWorktrees(id: string): Promise<DetectedWorktree[]> {
     { repo: 'id:' + id }
   )
   if (!result.authoritative || !Array.isArray(result.worktrees)) {
-    throw new Error('Orca 暂时无法确认工作树状态，请刷新重试。')
+    throw visibilityError('visibility_status_unconfirmed')
   }
   return result.worktrees
 }

@@ -1,9 +1,9 @@
 {
   "manifestVersion": 2,
   "id": "worktree-visibility",
-  "name": "工作树可见性",
+  "name": "工作树可见性 / Worktree Visibility",
   "version": "0.1.0",
-  "description": "按项目显示或隐藏外部工作树，两边共用 Orca 的原有设置。",
+  "description": "使用 Orca 的设置按项目显示或隐藏外部工作树。 Show or hide external worktrees by project using Orca’s settings.",
   "engines": {
     "orca": ">=1.4.287"
   },
@@ -14,7 +14,7 @@
     "panels": [
       {
         "id": "worktree-visibility",
-        "title": "工作树可见性",
+        "title": "工作树可见性 / Worktree Visibility",
         "icon": "filter",
         "entry": "src/panel.tsx",
         "ui": "components"

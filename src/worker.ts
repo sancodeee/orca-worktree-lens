@@ -1,4 +1,5 @@
 import type { OrcaWorkerApi } from 'orca/worker'
+import { visibilityError } from './localization.ts'
 import type { VisibilityResult } from './protocol.ts'
 import { detectWorktrees, listProjects, readRepo, updateImports } from './runtime.ts'
 import {
@@ -30,7 +31,7 @@ async function setVisibility(
     paths.some(path => typeof path !== 'string') ||
     typeof show !== 'boolean'
   ) {
-    throw new Error('工作树选择无效。')
+    throw visibilityError('visibility_invalid_selection')
   }
 
   const before = await snapshot(repoId)
@@ -83,7 +84,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('visibility.projects', listProjects)
   orca.panels.handle('visibility.list', ({ repoId }) => snapshot(repoId))
   orca.panels.handle('visibility.set', ({ repoId, paths, show }) => {
-    if (typeof repoId !== 'string') throw new Error('项目标识无效。')
+    if (typeof repoId !== 'string') throw visibilityError('visibility_invalid_project')
     const previous = pending.get(repoId)
     const operation = (previous ? previous.catch(() => undefined) : Promise.resolve()).then(() =>
       setVisibility(repoId, paths, show)

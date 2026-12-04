@@ -5,6 +5,7 @@ import {
   Callout,
   Checkbox,
   EmptyState,
+  env,
   Heading,
   Input,
   List,
@@ -23,16 +24,13 @@ import {
   Text,
   type PanelContext
 } from 'orca'
+import { getText, localizeError } from './localization.ts'
 import type { Project } from './protocol.ts'
 import type { Worktree } from './visibility.ts'
 
-const visibilityFilters = [
-  { value: 'all', label: '全部' },
-  { value: 'shown', label: '已显示' },
-  { value: 'hidden', label: '已隐藏' }
-] as const
+const visibilityFilters = ['all', 'shown', 'hidden'] as const
 
-type Filter = (typeof visibilityFilters)[number]['value']
+type Filter = (typeof visibilityFilters)[number]
 type Undo = { paths: string[]; show: boolean }
 const projects = atom<Project[]>([])
 const project = atom('')
@@ -60,14 +58,11 @@ async function refresh(force = false): Promise<void> {
     if (JSON.stringify(read(worktrees)) !== JSON.stringify(result)) set(worktrees, result)
     set(readError, '')
   } catch (cause) {
-    if (id === refreshId && repoId === read(project)) set(readError, errorText(cause))
+    if (id === refreshId && repoId === read(project))
+      set(readError, localizeError(cause, env.locale))
   } finally {
     if (pendingRefresh === id) pendingRefresh = 0
   }
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : '无法读取 Orca 状态。'
 }
 
 async function chooseProject(id: string): Promise<void> {
@@ -92,7 +87,7 @@ async function loadProjects(): Promise<void> {
     else if (available.length) await chooseProject(available[0].id)
     else set(worktrees, [])
   } catch (cause) {
-    set(readError, errorText(cause))
+    set(readError, localizeError(cause, env.locale))
   }
 }
 
@@ -120,21 +115,18 @@ async function changeVisibility(paths: string[], show: boolean, isUndo = false):
   set(message, '')
   try {
     const result = await plugin.request('visibility.set', { repoId, paths, show })
+    const feedback = getText(env.locale).feedback
     set(worktrees, result.worktrees)
     set(readError, '')
     set(selected, [])
     if (isUndo) set(undo, result.blocked.length ? { paths: result.blocked, show } : null)
     else if (result.changed.length) set(undo, { paths: result.changed, show: !show })
     if (result.changed.length)
-      set(
-        message,
-        (isUndo ? '已撤销 ' : show ? '已显示 ' : '已隐藏 ') + result.changed.length + ' 项'
-      )
-    if (result.blocked.length)
-      set(actionError, result.blocked.length + ' 项未变更，请查看 Orca 来源设置或刷新工作树。')
+      set(message, feedback[isUndo ? 'undone' : show ? 'shown' : 'hidden'](result.changed.length))
+    if (result.blocked.length) set(actionError, feedback.blocked(result.blocked.length))
   } catch (cause) {
     await refresh(true)
-    set(actionError, errorText(cause))
+    set(actionError, localizeError(cause, env.locale))
   } finally {
     set(busy, false)
   }
@@ -149,9 +141,9 @@ export function setup(ctx: PanelContext): () => void {
 }
 
 function chooseFilter(value: string): void {
-  const option = visibilityFilters.find(candidate => candidate.value === value)
-  if (!option || option.value === read(filter)) return
-  set(filter, option.value)
+  const option = visibilityFilters.find(candidate => candidate === value)
+  if (!option || option === read(filter)) return
+  set(filter, option)
   set(selected, [])
 }
 
@@ -161,6 +153,7 @@ function updateSearch(value: string): void {
 }
 
 export default function Panel() {
+  const text = getText(env.locale)
   const snapshot = read(worktrees)
   const rows = snapshot ?? []
   const actionFailure = read(actionError)
@@ -187,20 +180,12 @@ export default function Panel() {
   const undoAction = read(undo)
   const options = read(projects).map(item => ({ value: item.id, label: item.name }))
   const counts = { all: rows.length, shown, hidden: rows.length - shown }
-  const listLabel =
-    mode === 'all' ? '工作树' : mode === 'shown' ? '已显示的工作树' : '已隐藏的工作树'
-  const emptyTitle = !options.length
-    ? '没有本机 Git 项目'
-    : query
-      ? '没有符合条件的工作树'
-      : mode === 'all'
-        ? '当前项目没有外部工作树'
-        : '当前项目没有' + listLabel
+  const emptyTitle = !options.length ? text.noProjects : query ? text.noMatches : text.empty[mode]
 
   const results = (
     <Stack gap="sm">
       {failure && (
-        <Callout tone="danger" title={actionFailure ? '可见性变更未完成' : '无法读取 Orca 工作树'}>
+        <Callout tone="danger" title={actionFailure ? text.updateFailed : text.readFailed}>
           <Text size="sm">{failure}</Text>
         </Callout>
       )}
@@ -227,22 +212,22 @@ export default function Panel() {
               disabled={locked}
               onPress={() => changeVisibility(undoAction.paths, undoAction.show, true)}
             >
-              撤销
+              {text.undo}
             </Button>
           )}
         </Box>
       )}
       {snapshot === null ? (
-        !readFailure && <Skeleton label="正在读取 Orca 工作树" lines={3} />
+        !readFailure && <Skeleton label={text.loadingWorktrees} lines={3} />
       ) : displayed.length === 0 ? (
         <EmptyState title={emptyTitle} icon={query ? 'search' : 'folder'}>
           {query ? (
             <Button size="sm" onPress={() => updateSearch('')}>
-              清除搜索
+              {text.clearSearch}
             </Button>
           ) : rows.length > 0 && mode !== 'all' ? (
             <Button size="sm" onPress={() => chooseFilter('all')}>
-              查看全部
+              {text.viewAll}
             </Button>
           ) : null}
         </EmptyState>
@@ -259,7 +244,7 @@ export default function Panel() {
               <Row gap="xs" align="center" justify="between" wrap>
                 {selectable.length > 0 && (
                   <Checkbox
-                    label="全选结果"
+                    label={text.selectAll}
                     checked={selectable.every(row => selection.has(row.path))}
                     disabled={locked}
                     onChange={checked =>
@@ -269,10 +254,14 @@ export default function Panel() {
                 )}
                 {selectedRows.length > 0 ? (
                   <Text size="sm" tone="accent" weight="medium">
-                    {`已选 ${selectedRows.length} 项`}
+                    {text.selectedCount(selectedRows.length)}
                   </Text>
                 ) : (
-                  query && <Text muted size="sm">{`${displayed.length} 个结果`}</Text>
+                  query && (
+                    <Text muted size="sm">
+                      {text.resultCount(displayed.length)}
+                    </Text>
+                  )
                 )}
               </Row>
               {selectedRows.length > 0 && (
@@ -284,7 +273,7 @@ export default function Panel() {
                       disabled={locked}
                       onPress={() => changeVisibility(pathsToShow, true)}
                     >
-                      显示选中
+                      {text.showSelected}
                     </Button>
                   )}
                   {pathsToHide.length > 0 && (
@@ -294,7 +283,7 @@ export default function Panel() {
                       disabled={locked}
                       onPress={() => changeVisibility(pathsToHide, false)}
                     >
-                      隐藏选中
+                      {text.hideSelected}
                     </Button>
                   )}
                 </Row>
@@ -302,7 +291,7 @@ export default function Panel() {
             </Box>
           )}
           <Separator />
-          <List label={listLabel}>
+          <List label={text.lists[mode]}>
             {displayed.map(row => (
               <ListItem key={row.path}>
                 <Box
@@ -320,7 +309,11 @@ export default function Panel() {
                       <Checkbox
                         label={row.name}
                         description={
-                          mode === 'all' ? (row.visible ? '侧栏已显示' : '侧栏已隐藏') : undefined
+                          mode === 'all'
+                            ? row.visible
+                              ? text.shownInSidebar
+                              : text.hiddenInSidebar
+                            : undefined
                         }
                         checked={selection.has(row.path)}
                         disabled={locked}
@@ -337,7 +330,7 @@ export default function Panel() {
                       <Stack gap="xs">
                         <Text weight="semibold">{row.name}</Text>
                         <Text muted size="xs">
-                          由 Orca 来源设置显示
+                          {text.shownBySource}
                         </Text>
                       </Stack>
                     )}
@@ -356,7 +349,7 @@ export default function Panel() {
                         tooltip={row.path}
                         onPress={() => changeVisibility([row.path], row.action === 'show')}
                       >
-                        {row.action === 'show' ? '显示' : '隐藏'}
+                        {row.action === 'show' ? text.show : text.hide}
                       </Button>
                     </Box>
                   )}
@@ -372,9 +365,9 @@ export default function Panel() {
   return (
     <Stack gap="md">
       <Row gap="sm" align="center" justify="between" wrap>
-        <Heading level={2}>工作树可见性</Heading>
+        <Heading level={2}>{text.title}</Heading>
         <Row gap="none" align="center">
-          {isRefreshing && <Spinner label="正在刷新工作树" labelHidden />}
+          {isRefreshing && <Spinner label={text.refreshingWorktrees} labelHidden />}
           <Button
             key="refresh"
             variant="ghost"
@@ -383,35 +376,37 @@ export default function Panel() {
             disabled={locked}
             onPress={refreshProjects}
           >
-            {isRefreshing ? '刷新中' : '刷新'}
+            {isRefreshing ? text.refreshing : text.refresh}
           </Button>
         </Row>
       </Row>
       <Box background="muted" border radius="lg" padding="sm" gap="sm">
         <Select
-          label="项目"
-          placeholder="选择项目"
+          label={text.project}
+          placeholder={text.chooseProject}
           value={read(project)}
           options={options}
           disabled={locked || options.length === 0}
           onChange={chooseProject}
         />
         <Input
-          label="搜索工作树"
+          label={text.search}
           labelHidden
           type="search"
-          placeholder="搜索名称或路径"
+          placeholder={text.searchPlaceholder}
           value={read(search)}
           disabled={options.length === 0}
           onChange={updateSearch}
         />
       </Box>
-      <Tabs label="显示状态" value={mode} onChange={chooseFilter}>
-        {visibilityFilters.map(({ value, label }) => (
+      <Tabs label={text.visibility} value={mode} onChange={chooseFilter}>
+        {visibilityFilters.map(value => (
           <Tab
             key={value}
             value={value}
-            label={snapshot === null ? label : `${label} ${counts[value]}`}
+            label={
+              snapshot === null ? text.filters[value] : `${text.filters[value]} ${counts[value]}`
+            }
           >
             {value === mode && results}
           </Tab>

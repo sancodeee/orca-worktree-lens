@@ -2,6 +2,8 @@
 
 在 Orca 右侧栏按项目管理外部 Git 工作树。支持按名称或路径搜索、筛选已显示或已隐藏的工作树、逐条或批量操作，以及撤销最近一次操作。
 
+插件面板跟随 Orca 的界面语言，支持简体中文和英语。其他语言默认显示英语。
+
 插件与 Orca 原面板共用可见性设置。比如，在原面板单独显示一条工作树后，可以从插件中隐藏它，再到原面板的隐藏列表找到它。
 
 ## 加载插件
@@ -46,3 +48,9 @@ npx --yes prettier@3.9.6 --ignore-path .gitignore --check .
 - `src/panel.tsx` 渲染侧栏面板并刷新项目状态。
 - `src/worker.ts` 调用 Orca 共享设置，并在操作后确认实际结果。
 - `src/runtime.ts` 使用 Orca 安装包附带的本机运行时客户端。升级 Orca 后可通过原面板和插件的双向显示、隐藏操作验证兼容性。
+
+## English
+
+Worktree Visibility manages external Git worktrees from Orca’s right sidebar and uses the same visibility settings as Orca. The panel follows Orca’s interface language and supports Simplified Chinese and English. Other languages use English.
+
+On macOS, clone the repository and run `orca plugin dev load .` from its folder. Open the filter icon in the right sidebar, select a project, then use **All**, **Shown**, or **Hidden** to filter the list. You can search by name or path, show or hide worktrees individually or in batches, and undo your last change.

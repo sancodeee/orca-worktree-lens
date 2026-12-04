@@ -109,3 +109,69 @@ test('bulk actions update worktree visibility and can be undone from their feedb
     await panel.unmount()
   }
 })
+
+test('manual refresh dismisses operation feedback and shows progress until it reads new worktrees', async () => {
+  const hiddenWorktree: Worktree = {
+    name: 'Draft',
+    path: '/docs/draft',
+    visible: false,
+    action: 'show'
+  }
+  let worktrees: Worktree[] = [{ ...hiddenWorktree, visible: true, action: 'hide' }]
+  let pendingRead: Promise<Worktree[]> | undefined
+  let signalReadStarted: () => void
+  const readStarted = new Promise<void>(resolve => {
+    signalReadStarted = resolve
+  })
+  const host = mockHost({
+    requests: {
+      'visibility.projects': [{ id: 'docs', name: 'Documentation' }],
+      'visibility.list': () => {
+        if (!pendingRead) return worktrees
+        signalReadStarted()
+        return pendingRead
+      },
+      'visibility.set': () => {
+        worktrees = [hiddenWorktree]
+        return { worktrees, changed: [hiddenWorktree.path], blocked: [] }
+      }
+    }
+  })
+  const panel = await mount(panelModule, { host, visible: false })
+  const feedback = { type: 'Text', text: '已隐藏 1 项' }
+  const undo = { type: 'Button', text: '撤销' }
+  const spinner = { type: 'Spinner', label: '正在刷新工作树' }
+
+  try {
+    await panel.press({ type: 'Button', text: '隐藏' })
+    assert.ok(panel.find(feedback))
+    assert.ok(panel.find(undo))
+
+    let finishRead!: (rows: Worktree[]) => void
+    pendingRead = new Promise(resolve => {
+      finishRead = resolve
+    })
+    const refresh = panel.press({ type: 'Button', text: '刷新' })
+    try {
+      await readStarted
+      await new Promise<void>(resolve => setImmediate(resolve))
+      assert.equal(panel.find(feedback), null)
+      assert.equal(panel.find(undo), null)
+      assert.ok(panel.find(spinner))
+      assert.equal(panel.find({ type: 'Button', text: '刷新中' })?.disabled, true)
+    } finally {
+      finishRead([{ ...hiddenWorktree, name: 'Updated draft' }])
+      await refresh
+    }
+
+    assert.ok(panel.find({ label: 'Updated draft' }))
+    // Allow the minimum visible spin to finish after the mock has answered.
+    await new Promise<void>(resolve => setTimeout(resolve, 500))
+    await panel.settled()
+    assert.equal(panel.find(spinner), null)
+    assert.equal(panel.find({ type: 'Button', text: '刷新' })?.disabled, false)
+    assert.deepEqual(panel.errors, [])
+  } finally {
+    await panel.unmount()
+  }
+})

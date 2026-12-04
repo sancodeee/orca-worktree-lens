@@ -16,6 +16,7 @@ import {
   Separator,
   set,
   Skeleton,
+  Spinner,
   Stack,
   Tab,
   Tabs,
@@ -40,6 +41,7 @@ const search = atom('')
 const filter = atom<Filter>('all')
 const selected = atom<string[]>([])
 const busy = atom(false)
+const refreshing = atom(false)
 const message = atom('')
 const actionError = atom('')
 const readError = atom('')
@@ -94,8 +96,22 @@ async function loadProjects(): Promise<void> {
   }
 }
 
+async function refreshProjects(): Promise<void> {
+  if (read(busy) || read(refreshing)) return
+  set(refreshing, true)
+  set(message, '')
+  set(undo, null)
+  set(actionError, '')
+  try {
+    // Keep the indicator visible even when the local request returns immediately.
+    await Promise.all([loadProjects(), new Promise<void>(resolve => setTimeout(resolve, 450))])
+  } finally {
+    set(refreshing, false)
+  }
+}
+
 async function changeVisibility(paths: string[], show: boolean, isUndo = false): Promise<void> {
-  if (read(busy) || !paths.length) return
+  if (read(busy) || read(refreshing) || !paths.length) return
   const repoId = read(project)
   if (!repoId) return
   ++refreshId
@@ -127,7 +143,7 @@ async function changeVisibility(paths: string[], show: boolean, isUndo = false):
 export function setup(ctx: PanelContext): () => void {
   void loadProjects()
   const timer = setInterval(() => {
-    if (read(ctx.visible)) void refresh()
+    if (read(ctx.visible) && !read(refreshing)) void refresh()
   }, 2500)
   return () => clearInterval(timer)
 }
@@ -166,7 +182,8 @@ export default function Panel() {
   const pathsToHide = selectedRows.filter(row => row.action === 'hide').map(row => row.path)
   const nameCounts = new Map<string, number>()
   for (const row of rows) nameCounts.set(row.name, (nameCounts.get(row.name) ?? 0) + 1)
-  const locked = read(busy)
+  const isRefreshing = read(refreshing)
+  const locked = read(busy) || isRefreshing
   const undoAction = read(undo)
   const options = read(projects).map(item => ({ value: item.id, label: item.name }))
   const counts = { all: rows.length, shown, hidden: rows.length - shown }
@@ -356,9 +373,19 @@ export default function Panel() {
     <Stack gap="md">
       <Row gap="sm" align="center" justify="between" wrap>
         <Heading level={2}>工作树可见性</Heading>
-        <Button variant="ghost" size="sm" icon="refresh" disabled={locked} onPress={loadProjects}>
-          刷新
-        </Button>
+        <Row gap="none" align="center">
+          {isRefreshing && <Spinner label="正在刷新工作树" labelHidden />}
+          <Button
+            key="refresh"
+            variant="ghost"
+            size="sm"
+            icon={isRefreshing ? undefined : 'refresh'}
+            disabled={locked}
+            onPress={refreshProjects}
+          >
+            {isRefreshing ? '刷新中' : '刷新'}
+          </Button>
+        </Row>
       </Row>
       <Box background="muted" border radius="lg" padding="sm" gap="sm">
         <Select

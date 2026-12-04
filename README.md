@@ -6,17 +6,15 @@
 
 插件与 Orca 原面板共用可见性设置。比如，在原面板单独显示一条工作树后，可以从插件中隐藏它，再到原面板的隐藏列表找到它。
 
-## 加载插件
+## 安装
 
-已在 macOS 上的 Orca 1.4.287 验证。克隆私有仓库需要该仓库的访问权限。
+适用于本机 macOS，需要 Orca 1.4.287 或更新版本。已在 Orca 1.4.287 验证。
 
 ```sh
-git clone https://github.com/sancodeee/orca-worktree-visibility.git
-cd orca-worktree-visibility
-orca plugin dev load .
+orca plugin install sancodeee/orca-worktree-visibility
 ```
 
-首次加载时，按 Orca 的提示审阅并确认受信任 worker 权限。打开右侧栏的筛选图标，即可进入 **工作树可见性**。
+插件通过 Orca 随附的本机运行时读取 Git 项目并更新工作树可见性，因此安装时需要按 Orca 提示确认受信任 worker 权限。安装后，打开右侧栏的筛选图标即可进入 **工作树可见性**。
 
 ## 使用
 
@@ -29,7 +27,13 @@ Orca 原面板在项目名旁的 **「…」→「显示隐藏的工作树」** 
 
 ## 更新
 
-在已加载的插件目录拉取更新。
+更新已安装的插件。
+
+```sh
+orca plugin update sancodeee.worktree-visibility
+```
+
+如果使用开发目录加载插件，可在目录内拉取更新。
 
 ```sh
 git pull --ff-only
@@ -38,6 +42,12 @@ git pull --ff-only
 Orca 会重新加载开发插件。需要手动加载最新代码时，运行 `orca plugin dev reload .`。
 
 ## 开发与验证
+
+```sh
+git clone https://github.com/sancodeee/orca-worktree-visibility.git
+cd orca-worktree-visibility
+orca plugin dev load .
+```
 
 ```sh
 orca plugin test .
@@ -49,8 +59,14 @@ npx --yes prettier@3.9.6 --ignore-path .gitignore --check .
 - `src/worker.ts` 调用 Orca 共享设置，并在操作后确认实际结果。
 - `src/runtime.ts` 使用 Orca 安装包附带的本机运行时客户端。升级 Orca 后可通过原面板和插件的双向显示、隐藏操作验证兼容性。
 
+## 许可证
+
+本插件采用 [MIT 许可证](LICENSE)。
+
 ## English
 
 Worktree Visibility manages external Git worktrees from Orca’s right sidebar and uses the same visibility settings as Orca. The panel follows Orca’s interface language and supports Simplified Chinese and English. Other languages use English.
 
-On macOS, clone the repository and run `orca plugin dev load .` from its folder. Open the filter icon in the right sidebar, select a project, then use **All**, **Shown**, or **Hidden** to filter the list. You can search by name or path, show or hide worktrees individually or in batches, and undo your last change.
+On macOS with Orca 1.4.287 or later, run `orca plugin install sancodeee/orca-worktree-visibility`. The plugin uses Orca’s bundled local runtime to read Git projects and update visibility. Approve the trusted worker when Orca prompts.
+
+Open the filter icon in the right sidebar, select a project, then use **All**, **Shown**, or **Hidden** to filter the list. You can search by name or path, show or hide worktrees individually or in batches, and undo your last change.

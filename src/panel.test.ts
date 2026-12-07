@@ -2,7 +2,102 @@ import assert from 'node:assert/strict'
 import { hostError, mockHost, mount, test } from 'orca/testing'
 import { visibilityError } from './localization.ts'
 import * as panelModule from './panel.tsx'
+import type { VisibilityResult } from './protocol.ts'
 import type { Worktree } from './visibility.ts'
+
+test('the panel defaults to the focused workspace project and follows project changes', async () => {
+  const project = { label: 'Project' }
+  const workspace = (workspaceId: string) => ({
+    workspaceId,
+    branch: 'main',
+    displayName: 'Main',
+    terminals: []
+  })
+  const host = mockHost({
+    capabilities: ['workspace:read'],
+    results: { 'workspace.readContext': workspace('active-app') },
+    requests: {
+      'visibility.projects': [
+        { id: 'docs', name: 'Documentation' },
+        { id: 'app', name: 'App' }
+      ],
+      'visibility.projectForWorkspace': ({ workspaceId }) =>
+        workspaceId === 'folder' ? null : workspaceId === 'active-app' ? 'app' : 'docs',
+      'visibility.list': ({ repoId }) => [
+        { name: repoId, path: '/' + repoId, visible: false, action: 'show' }
+      ]
+    }
+  })
+  const panel = await mount(panelModule, { host, locale: 'en' })
+
+  try {
+    assert.equal(panel.valueOf(project), 'app')
+    assert.ok(panel.find({ label: 'app' }))
+    assert.equal(panel.find({ label: 'docs' }), null)
+    await panel.emit('workspace.changed', { context: workspace('active-docs') })
+    assert.equal(panel.valueOf(project), 'docs')
+    assert.ok(panel.find({ label: 'docs' }))
+
+    await panel.select(project, 'app')
+    await panel.emit('workspace.changed', { context: workspace('active-docs') })
+    await panel.emit('workspace.changed', { context: workspace('another-docs-worktree') })
+    assert.equal(panel.valueOf(project), 'app')
+    await panel.emit('workspace.changed', { context: workspace('folder') })
+    assert.equal(panel.valueOf(project), 'app')
+    assert.deepEqual(panel.errors, [])
+  } finally {
+    await panel.unmount()
+  }
+})
+
+test('a visibility change that finishes after switching projects cannot overwrite the new list', async () => {
+  const draft: Worktree = { name: 'Draft', path: '/docs/draft', visible: false, action: 'show' }
+  const release: Worktree = { name: 'Release', path: '/app/release', visible: true, action: 'hide' }
+  let finishChange!: (result: VisibilityResult) => void
+  const pendingChange = new Promise<VisibilityResult>(resolve => {
+    finishChange = resolve
+  })
+  const host = mockHost({
+    capabilities: ['workspace:read'],
+    results: { 'workspace.readContext': null },
+    requests: {
+      'visibility.projects': [
+        { id: 'docs', name: 'Documentation' },
+        { id: 'app', name: 'App' }
+      ],
+      'visibility.projectForWorkspace': 'app',
+      'visibility.list': ({ repoId }) => (repoId === 'docs' ? [draft] : [release]),
+      'visibility.set': () => pendingChange
+    }
+  })
+  const panel = await mount(panelModule, { host, locale: 'en' })
+
+  try {
+    const show = panel.press({ type: 'Button', text: 'Show' })
+    await new Promise<void>(resolve => setImmediate(resolve))
+    const switchProject = panel.emit('workspace.changed', {
+      context: { workspaceId: 'active-app', branch: 'main', displayName: 'Main', terminals: [] }
+    })
+    try {
+      await new Promise<void>(resolve => setImmediate(resolve))
+      assert.ok(panel.find({ label: 'Release' }))
+    } finally {
+      finishChange({
+        worktrees: [{ ...draft, visible: true, action: 'hide' }],
+        changed: [draft.path],
+        blocked: []
+      })
+      await Promise.all([show, switchProject])
+    }
+    assert.equal(panel.valueOf({ label: 'Project' }), 'app')
+    assert.ok(panel.find({ label: 'Release' }))
+    assert.equal(panel.find({ label: 'Draft' }), null)
+    assert.equal(panel.find({ type: 'Button', text: 'Undo' }), null)
+    assert.deepEqual(panel.errors, [])
+  } finally {
+    await panel.unmount()
+  }
+})
 
 test('the display status selector filters only the active project and combines with search', async () => {
   const projectWorktrees: Record<string, Worktree[]> = {

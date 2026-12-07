@@ -1,7 +1,13 @@
 import type { OrcaWorkerApi } from 'orca/worker'
 import { visibilityError } from './localization.ts'
 import type { VisibilityResult } from './protocol.ts'
-import { detectWorktrees, listProjects, readRepo, updateImports } from './runtime.ts'
+import {
+  detectWorktrees,
+  listProjects,
+  readRepo,
+  readWorkspaceProject,
+  updateImports
+} from './runtime.ts'
 import {
   changeBaseline,
   changeImports,
@@ -82,6 +88,9 @@ async function setVisibility(
 
 export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('visibility.projects', listProjects)
+  orca.panels.handle('visibility.projectForWorkspace', ({ workspaceId }) =>
+    readWorkspaceProject(workspaceId)
+  )
   orca.panels.handle('visibility.list', ({ repoId }) => snapshot(repoId))
   orca.panels.handle('visibility.set', ({ repoId, paths, show }) => {
     if (typeof repoId !== 'string') throw visibilityError('visibility_invalid_project')

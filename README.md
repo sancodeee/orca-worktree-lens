@@ -18,7 +18,7 @@ orca plugin install sancodeee/orca-worktree-lens
 
 ## 使用
 
-1. 选择本机 Git 项目。
+1. 面板自动选中 Orca 左侧当前工作区所属的本机 Git 项目。也可以从下拉框临时查看其他项目，切换左侧项目时面板会再次跟随。
 2. 用「全部」「已显示」或「已隐藏」页签切换当前项目的列表。可同时按名称或路径搜索。
 3. 点某一行的「显示」或「隐藏」。勾选条目后，列表上方会显示选中数量和可用的批量操作。
 4. 操作成功后可点「撤销」。点击「刷新」会收起操作提示，并显示旋转图标，直到重新读取完成。
@@ -69,4 +69,4 @@ Worktree Lens manages external Git worktrees from Orca’s right sidebar and use
 
 On macOS with Orca 1.4.287 or later, run `orca plugin install sancodeee/orca-worktree-lens`. The plugin uses Orca’s bundled local runtime to read Git projects and update visibility. Approve the trusted worker when Orca prompts.
 
-Open the filter icon in the right sidebar, select a project, then use **All**, **Shown**, or **Hidden** to filter the list. You can search by name or path, show or hide worktrees individually or in batches, and undo your last change.
+Open the filter icon in the right sidebar. Worktree Lens selects the local Git project of the workspace focused in Orca. You can use the dropdown to temporarily view another project. Switching projects in Orca brings the panel back in sync. Use **All**, **Shown**, or **Hidden** to filter the list. You can search by name or path, show or hide worktrees individually or in batches, and undo your last change.

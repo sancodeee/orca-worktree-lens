@@ -6,6 +6,7 @@ export type VisibilityResult = { worktrees: Worktree[]; changed: string[]; block
 declare module 'orca' {
   interface PluginRequests {
     'visibility.projects': { output: Project[] }
+    'visibility.projectForWorkspace': { input: { workspaceId: string }; output: string | null }
     'visibility.list': { input: { repoId: string }; output: Worktree[] }
     'visibility.set': {
       input: { repoId: string; paths: string[]; show: boolean }

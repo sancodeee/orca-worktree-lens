@@ -55,6 +55,17 @@ export async function listProjects() {
   return repos.filter(isLocalGit).map(repo => ({ id: repo.id, name: repo.displayName }))
 }
 
+export async function readWorkspaceProject(workspaceId: string): Promise<string | null> {
+  if (typeof workspaceId !== 'string' || !workspaceId || workspaceId.length > 1024) return null
+  const { worktree } = await call<{ worktree: { repoId: string; hostId?: string } }>(
+    'worktree.show',
+    {
+      worktree: workspaceId.startsWith('identity:') ? workspaceId : 'id:' + workspaceId
+    }
+  )
+  return !worktree.hostId || worktree.hostId === 'local' ? worktree.repoId : null
+}
+
 export async function readRepo(id: string): Promise<Repo> {
   if (!/^[a-zA-Z0-9_-]{1,128}$/.test(id)) throw visibilityError('visibility_invalid_project')
   const { repo } = await call<{ repo: Repo }>('repo.show', { repo: 'id:' + id })

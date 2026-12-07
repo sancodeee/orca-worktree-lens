@@ -7,9 +7,11 @@ import {
   EmptyState,
   env,
   Heading,
+  host,
   Input,
   List,
   ListItem,
+  on,
   plugin,
   read,
   Row,
@@ -32,8 +34,9 @@ const visibilityFilters = ['all', 'shown', 'hidden'] as const
 
 type Filter = (typeof visibilityFilters)[number]
 type Undo = { paths: string[]; show: boolean }
-const projects = atom<Project[]>([])
+const projects = atom<Project[] | null>(null)
 const project = atom('')
+const focusedProject = atom<string | null>(null)
 const worktrees = atom<Worktree[] | null>(null)
 const search = atom('')
 const filter = atom<Filter>('all')
@@ -44,6 +47,7 @@ const message = atom('')
 const actionError = atom('')
 const readError = atom('')
 const undo = atom<Undo | null>(null)
+let projectRevision = 0
 let refreshId = 0
 let pendingRefresh = 0
 
@@ -66,6 +70,8 @@ async function refresh(force = false): Promise<void> {
 }
 
 async function chooseProject(id: string): Promise<void> {
+  if (id === read(project)) return
+  ++projectRevision
   set(project, id)
   set(worktrees, null)
   set(search, '')
@@ -78,14 +84,20 @@ async function chooseProject(id: string): Promise<void> {
   await refresh(true)
 }
 
-async function loadProjects(): Promise<void> {
+async function loadProjects(preferFocused = false, pendingFocus?: Promise<void>): Promise<void> {
   try {
-    const available = await plugin.request('visibility.projects')
+    const [available] = await Promise.all([plugin.request('visibility.projects'), pendingFocus])
     set(projects, available)
     const active = read(project)
-    if (available.some(item => item.id === active)) await refresh(true)
-    else if (available.length) await chooseProject(available[0].id)
-    else set(worktrees, [])
+    const focused = read(focusedProject)
+    const next =
+      (preferFocused ? available.find(item => item.id === focused)?.id : undefined) ??
+      available.find(item => item.id === active)?.id ??
+      available[0]?.id ??
+      ''
+    if (next !== active) await chooseProject(next)
+    else await refresh(true)
+    if (!next) set(worktrees, [])
   } catch (cause) {
     set(readError, localizeError(cause, env.locale))
   }
@@ -109,12 +121,14 @@ async function changeVisibility(paths: string[], show: boolean, isUndo = false):
   if (read(busy) || read(refreshing) || !paths.length) return
   const repoId = read(project)
   if (!repoId) return
+  const revision = projectRevision
   ++refreshId
   set(busy, true)
   set(actionError, '')
   set(message, '')
   try {
     const result = await plugin.request('visibility.set', { repoId, paths, show })
+    if (revision !== projectRevision) return
     const feedback = getText(env.locale).feedback
     set(worktrees, result.worktrees)
     set(readError, '')
@@ -125,15 +139,50 @@ async function changeVisibility(paths: string[], show: boolean, isUndo = false):
       set(message, feedback[isUndo ? 'undone' : show ? 'shown' : 'hidden'](result.changed.length))
     if (result.blocked.length) set(actionError, feedback.blocked(result.blocked.length))
   } catch (cause) {
+    if (revision !== projectRevision) return
     await refresh(true)
-    set(actionError, localizeError(cause, env.locale))
+    if (revision === projectRevision) set(actionError, localizeError(cause, env.locale))
   } finally {
     set(busy, false)
+    if (revision !== projectRevision && repoId === read(project)) await refresh(true)
   }
 }
 
 export function setup(ctx: PanelContext): () => void {
-  void loadProjects()
+  let workspaceId: string | undefined
+  let focusRevision = 0
+  let pendingFocus: Promise<void> | undefined
+
+  function followWorkspace(id?: string): Promise<void> | undefined {
+    if (id === workspaceId) return pendingFocus
+    workspaceId = id
+    const revision = ++focusRevision
+    // Manual project selection stays available when Orca cannot resolve the focused workspace.
+    const lookup = id
+      ? plugin.request('visibility.projectForWorkspace', { workspaceId: id }).catch(() => null)
+      : Promise.resolve(null)
+    pendingFocus = lookup.then(async repoId => {
+      if (ctx.signal.aborted || revision !== focusRevision || repoId === read(focusedProject))
+        return
+      set(focusedProject, repoId)
+      const available = read(projects)
+      if (!repoId || !available || repoId === read(project)) return
+      if (available.some(item => item.id === repoId)) await chooseProject(repoId)
+      else await loadProjects(true)
+    })
+    return pendingFocus
+  }
+
+  ctx.subscriptions.push(
+    on('workspace.changed', ({ context }) => {
+      void followWorkspace(context?.workspaceId)
+    })
+  )
+  const initialFocus = host.call('workspace.readContext', {}, { signal: ctx.signal }).then(
+    context => pendingFocus ?? followWorkspace(context?.workspaceId),
+    () => pendingFocus
+  )
+  void loadProjects(true, initialFocus)
   const timer = setInterval(() => {
     if (read(ctx.visible) && !read(refreshing)) void refresh()
   }, 2500)
@@ -178,7 +227,7 @@ export default function Panel() {
   const isRefreshing = read(refreshing)
   const locked = read(busy) || isRefreshing
   const undoAction = read(undo)
-  const options = read(projects).map(item => ({ value: item.id, label: item.name }))
+  const options = (read(projects) ?? []).map(item => ({ value: item.id, label: item.name }))
   const counts = { all: rows.length, shown, hidden: rows.length - shown }
   const emptyTitle = !options.length ? text.noProjects : query ? text.noMatches : text.empty[mode]
 

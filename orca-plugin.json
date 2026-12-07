@@ -11,6 +11,7 @@
   },
   "execution": "trusted-worker",
   "pluginApi": 1,
+  "capabilities": [{ "kind": "workspace:read" }],
   "main": "src/worker.ts",
   "contributes": {
     "panels": [

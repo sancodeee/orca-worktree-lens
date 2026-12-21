@@ -5,6 +5,111 @@ import * as panelModule from './panel.tsx'
 import type { VisibilityResult } from './protocol.ts'
 import type { Worktree } from './visibility.ts'
 
+test('sort controls order the filtered worktrees by either time and keep the selection', async () => {
+  const rows: Worktree[] = [
+    { name: 'Alpha', path: '/a', visible: false, action: 'show', createdAt: 10, committedAt: 40 },
+    { name: 'Unknown', path: '/u', visible: true, action: 'hide' },
+    { name: 'Beta', path: '/b', visible: true, action: 'hide', createdAt: 30, committedAt: 20 },
+    { name: 'Gamma', path: '/c', visible: false, action: 'show', createdAt: 20, committedAt: 40 }
+  ]
+  const host = mockHost({
+    requests: {
+      'visibility.projects': [
+        { id: 'app', name: 'App' },
+        { id: 'docs', name: 'Docs' }
+      ],
+      'visibility.list': ({ repoId }) => (repoId === 'app' ? rows : rows.slice(0, 3))
+    }
+  })
+  const panel = await mount(panelModule, { host, locale: 'zh-CN' })
+  const order = () => panel.findAll({ type: 'ListItem' }).map(item => item.key)
+  const field = { testId: 'sort-field' }
+  const menu = { testId: 'sort-menu' }
+  const descending = { type: 'Button', text: '↓' }
+  const ascending = { type: 'Button', text: '↑' }
+
+  try {
+    const trigger = panel.find(field)
+    assert.equal(trigger?.type, 'Button')
+    assert.equal(trigger?.text, '创建时间')
+    assert.equal(trigger?.props.size, 'xs')
+    assert.equal(trigger?.props.variant, 'ghost')
+    assert.equal(panel.find(menu), null)
+    await panel.press(field)
+    assert.equal(panel.find({ testId: 'sort-overlay' })?.props.width, 0)
+    assert.equal(panel.find(menu)?.props.direction, 'column')
+    assert.equal(panel.find({ testId: 'createdAt' })?.props.icon, 'check')
+    assert.equal(panel.find({ testId: 'committedAt' })?.text, '提交时间')
+    assert.deepEqual(order(), ['/b', '/c', '/a', '/u'])
+    await panel.press(field)
+    assert.equal(panel.find(menu), null)
+    await panel.press(field)
+    await panel.toggle({ label: 'Gamma' })
+    assert.equal(panel.find(menu), null)
+    assert.equal(panel.find(descending)?.props.variant, 'ghost')
+    assert.equal(panel.find(descending)?.props.tooltip, '当前倒序，点击切换为正序')
+    await panel.press(descending)
+    assert.deepEqual(order(), ['/a', '/c', '/b', '/u'])
+    await panel.press(field)
+    await panel.press({ testId: 'committedAt' })
+    assert.equal(panel.find(field)?.text, '提交时间')
+    assert.equal(panel.find(menu), null)
+    assert.deepEqual(order(), ['/b', '/a', '/c', '/u'])
+    assert.equal(panel.find(ascending)?.props.tooltip, '当前正序，点击切换为倒序')
+    await panel.press(ascending)
+    assert.deepEqual(order(), ['/a', '/c', '/b', '/u'])
+    assert.equal(panel.valueOf({ label: 'Gamma' }), true)
+
+    await panel.select({ label: '显示状态' }, 'hidden')
+    await panel.type({ label: '搜索工作树' }, 'a')
+    assert.deepEqual(order(), ['/a', '/c'])
+    await panel.press(field)
+    assert.equal(panel.find({ testId: 'committedAt' })?.props.icon, 'check')
+    await panel.press({ testId: 'createdAt' })
+    assert.deepEqual(order(), ['/c', '/a'])
+    await panel.press(descending)
+    await panel.select({ label: '项目' }, 'docs')
+    assert.deepEqual(order(), ['/a', '/b', '/u'])
+    assert.ok(panel.find(ascending))
+    assert.deepEqual(panel.errors, [])
+  } finally {
+    await panel.unmount()
+  }
+})
+
+test('manual refresh picks up new commits and a visibility change keeps the order', async () => {
+  const rows: Worktree[] = [
+    { name: 'Alpha', path: '/a', visible: false, action: 'show', committedAt: 10 },
+    { name: 'Beta', path: '/b', visible: true, action: 'hide', committedAt: 20 }
+  ]
+  const host = mockHost({
+    requests: {
+      'visibility.projects': [{ id: 'app', name: 'App' }],
+      'visibility.list': () => rows,
+      'visibility.set': () => ({
+        worktrees: [{ ...rows[0], visible: true, action: 'hide' }, rows[1]],
+        changed: ['/a'],
+        blocked: []
+      })
+    }
+  })
+  const panel = await mount(panelModule, { host, locale: 'en', visible: false })
+  const order = () => panel.findAll({ type: 'ListItem' }).map(item => item.key)
+  try {
+    await panel.press({ type: 'Button', text: 'Created' })
+    await panel.press({ type: 'Button', text: 'Last commit' })
+    assert.deepEqual(order(), ['/b', '/a'])
+    await panel.press({ type: 'Button', text: 'Show' })
+    assert.deepEqual(order(), ['/b', '/a'])
+    rows[0] = { ...rows[0], visible: true, action: 'hide', committedAt: 30 }
+    await panel.press({ type: 'Button', text: 'Refresh' })
+    assert.deepEqual(order(), ['/a', '/b'])
+    assert.deepEqual(panel.errors, [])
+  } finally {
+    await panel.unmount()
+  }
+})
+
 test('the panel defaults to the focused workspace project and follows project changes', async () => {
   const project = { label: 'Project' }
   const workspace = (workspaceId: string) => ({
@@ -123,21 +228,32 @@ test('the display status selector filters only the active project and combines w
   try {
     assert.ok(panel.find({ type: 'Heading', text: '工作树视图' }))
     assert.equal(panel.valueOf(status), 'all')
+    assert.equal(panel.find({ label: 'Guide' })?.props.description, '侧栏已显示')
+    assert.equal(panel.find({ label: 'Draft' })?.props.description, '侧栏已隐藏')
+    await panel.type({ label: '搜索工作树' }, '/docs/draft')
+    assert.equal(panel.find({ label: 'Draft' })?.props.description, undefined)
+    assert.equal(panel.find({ type: 'Button', text: /^[↑↓]$/ }), null)
+    await panel.type({ label: '搜索工作树' }, '', { replace: true })
     await panel.select(status, 'shown')
     assert.ok(panel.find({ label: 'Guide' }))
+    assert.equal(panel.find({ testId: 'sort-field' }), null)
     assert.equal(panel.find({ label: 'Draft' }), null)
 
     await panel.select(status, 'hidden')
     assert.equal(panel.find({ label: 'Guide' }), null)
+    assert.equal(panel.find({ testId: 'sort-field' })?.text, '创建时间')
+    await panel.press({ testId: 'sort-field' })
+    assert.ok(panel.find({ testId: 'sort-menu' }))
     assert.ok(panel.find({ label: 'Draft' }))
     assert.ok(panel.find({ label: 'Notes' }))
 
     await panel.type({ label: '搜索工作树' }, 'draft')
+    assert.equal(panel.find({ testId: 'sort-field' }), null)
     assert.ok(panel.find({ label: 'Draft' }))
     assert.equal(panel.find({ label: 'Notes' }), null)
 
-    await panel.toggle({ label: '全选结果' })
-    assert.equal(panel.valueOf({ label: '全选结果' }), true)
+    await panel.toggle({ label: '全选' })
+    assert.equal(panel.valueOf({ label: '全选' }), true)
     assert.equal(panel.valueOf({ label: 'Draft' }), true)
     assert.ok(panel.find({ type: 'Text', text: '已选 1 项' }))
     assert.ok(panel.find({ type: 'Button', text: '显示选中' }))
@@ -145,7 +261,10 @@ test('the display status selector filters only the active project and combines w
 
     await panel.type({ label: '搜索工作树' }, 'missing', { replace: true })
     assert.ok(panel.find({ label: '没有符合条件的工作树' }))
+    assert.equal(panel.find({ testId: 'sort-field' }), null)
     await panel.press({ type: 'Button', text: '清除搜索' })
+    assert.equal(panel.find({ testId: 'sort-menu' }), null)
+    assert.equal(panel.find({ testId: 'sort-field' })?.text, '创建时间')
     assert.equal(panel.valueOf(status), 'hidden')
     assert.ok(panel.find({ label: 'Draft' }))
     assert.ok(panel.find({ label: 'Notes' }))
@@ -189,8 +308,8 @@ test('bulk actions update worktree visibility and can be undone from their feedb
 
   try {
     await panel.select(status, 'hidden')
-    await panel.toggle({ label: '全选结果' })
-    assert.equal(panel.valueOf({ label: '全选结果' }), true)
+    await panel.toggle({ label: '全选' })
+    assert.equal(panel.valueOf({ label: '全选' }), true)
     assert.equal(panel.valueOf({ label: 'Draft' }), true)
     await panel.press({ type: 'Button', text: '显示选中' })
     assert.ok(panel.find({ type: 'Text', text: '已显示 2 项' }))
@@ -297,6 +416,11 @@ test('English Orca renders the worktree controls and operation feedback in Engli
   try {
     assert.ok(panel.find({ type: 'Heading', text: 'Worktree Lens' }))
     assert.equal(panel.valueOf({ label: 'Project' }), 'docs')
+    assert.equal(panel.find({ type: 'Button', text: 'Created' })?.props.tooltip, 'Sort by')
+    assert.equal(
+      panel.find({ type: 'Button', text: '↓' })?.props.tooltip,
+      'Newest first. Switch to oldest first'
+    )
     assert.ok(panel.find({ type: 'Tab', label: 'All 2' }))
     assert.ok(panel.find({ type: 'Tab', label: 'Hidden 1' }))
     assert.ok(panel.find({ type: 'Text', text: 'Shown by Orca source settings' }))

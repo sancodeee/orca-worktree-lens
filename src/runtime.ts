@@ -1,10 +1,12 @@
+import { stat } from 'node:fs/promises'
 import { createRequire } from 'node:module'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { visibilityError } from './localization.ts'
 import type { DetectedWorktree } from './visibility.ts'
 
 export type Repo = {
   id: string
+  path: string
   displayName: string
   kind?: string
   executionHostId?: string
@@ -82,6 +84,18 @@ export async function detectWorktrees(id: string): Promise<DetectedWorktree[]> {
     throw visibilityError('visibility_status_unconfirmed')
   }
   return result.worktrees
+}
+
+// Orca's external worktrees usually have no creation metadata.
+export async function readCreatedAt(path: string): Promise<number | undefined> {
+  if (typeof path !== 'string' || !isAbsolute(path)) return undefined
+  try {
+    const entry = await stat(path)
+    return entry.isDirectory() && entry.birthtimeMs > 0 ? entry.birthtimeMs : undefined
+  } catch {
+    // A missing or inaccessible checkout must not prevent listing the others.
+    return undefined
+  }
 }
 
 export async function updateImports(

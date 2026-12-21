@@ -1,9 +1,11 @@
 import type { OrcaWorkerApi } from 'orca/worker'
+import { readCommitTimes } from './commitTimes.ts'
 import { visibilityError } from './localization.ts'
 import type { VisibilityResult } from './protocol.ts'
 import {
   detectWorktrees,
   listProjects,
+  readCreatedAt,
   readRepo,
   readWorkspaceProject,
   updateImports
@@ -21,9 +23,18 @@ const pending = new Map<string, Promise<VisibilityResult>>()
 async function snapshot(repoId: string) {
   const repo = await readRepo(repoId)
   const imported = repo.importedExternalWorktreePaths ?? []
-  return (await detectWorktrees(repoId))
-    .filter(isExternalWorktree)
-    .map(row => classifyWorktree(row, imported))
+  const rows = (await detectWorktrees(repoId)).filter(isExternalWorktree)
+  const commitTimes = await readCommitTimes(
+    repo.path,
+    rows.map(row => row.head)
+  )
+  return Promise.all(
+    rows.map(async row => ({
+      ...classifyWorktree(row, imported),
+      createdAt: await readCreatedAt(row.path),
+      committedAt: row.head ? commitTimes.get(row.head) : undefined
+    }))
+  )
 }
 
 async function setVisibility(

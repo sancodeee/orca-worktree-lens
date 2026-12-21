@@ -1,6 +1,7 @@
 export type DetectedWorktree = {
   id: string
   path: string
+  head?: string
   displayName: string
   visible: boolean
   ownership: string
@@ -11,6 +12,8 @@ export type DetectedWorktree = {
 export type Worktree = {
   path: string
   name: string
+  createdAt?: number
+  committedAt?: number
   visible: boolean
   action: 'show' | 'hide' | null
 }

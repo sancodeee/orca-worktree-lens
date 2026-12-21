@@ -31,8 +31,10 @@ import type { Project } from './protocol.ts'
 import type { Worktree } from './visibility.ts'
 
 const visibilityFilters = ['all', 'shown', 'hidden'] as const
+const sortFields = ['createdAt', 'committedAt'] as const
 
 type Filter = (typeof visibilityFilters)[number]
+type SortField = (typeof sortFields)[number]
 type Undo = { paths: string[]; show: boolean }
 const projects = atom<Project[] | null>(null)
 const project = atom('')
@@ -40,6 +42,9 @@ const focusedProject = atom<string | null>(null)
 const worktrees = atom<Worktree[] | null>(null)
 const search = atom('')
 const filter = atom<Filter>('all')
+const sortField = atom<SortField>('createdAt')
+const sortMenuOpen = atom(false)
+const descending = atom(true)
 const selected = atom<string[]>([])
 const busy = atom(false)
 const refreshing = atom(false)
@@ -76,7 +81,7 @@ async function chooseProject(id: string): Promise<void> {
   set(worktrees, null)
   set(search, '')
   set(filter, 'all')
-  set(selected, [])
+  changeSelection([])
   set(undo, null)
   set(message, '')
   set(actionError, '')
@@ -105,6 +110,7 @@ async function loadProjects(preferFocused = false, pendingFocus?: Promise<void>)
 
 async function refreshProjects(): Promise<void> {
   if (read(busy) || read(refreshing)) return
+  set(sortMenuOpen, false)
   set(refreshing, true)
   set(message, '')
   set(undo, null)
@@ -123,6 +129,7 @@ async function changeVisibility(paths: string[], show: boolean, isUndo = false):
   if (!repoId) return
   const revision = projectRevision
   ++refreshId
+  set(sortMenuOpen, false)
   set(busy, true)
   set(actionError, '')
   set(message, '')
@@ -189,35 +196,59 @@ export function setup(ctx: PanelContext): () => void {
   return () => clearInterval(timer)
 }
 
+function chooseSortField(value: SortField): void {
+  set(sortField, value)
+  set(sortMenuOpen, false)
+}
+
+function changeSelection(paths: string[]): void {
+  set(sortMenuOpen, false)
+  set(selected, paths)
+}
+
 function chooseFilter(value: string): void {
   const option = visibilityFilters.find(candidate => candidate === value)
   if (!option || option === read(filter)) return
   set(filter, option)
-  set(selected, [])
+  changeSelection([])
 }
 
 function updateSearch(value: string): void {
   set(search, value)
-  set(selected, [])
+  changeSelection([])
 }
 
 export default function Panel() {
   const text = getText(env.locale)
   const snapshot = read(worktrees)
   const rows = snapshot ?? []
+  const field = read(sortField)
   const actionFailure = read(actionError)
   const readFailure = read(readError)
   const failure = actionFailure || readFailure
   const feedback = read(message)
   const query = read(search).trim().toLowerCase()
   const mode = read(filter)
+  const newestFirst = read(descending)
   const shown = rows.filter(row => row.visible).length
   const displayed = rows.filter(
     row =>
       (mode === 'all' || row.visible === (mode === 'shown')) &&
       (row.name.toLowerCase().includes(query) || row.path.toLowerCase().includes(query))
   )
+  // Only sort the filtered copy. Ties retain Orca's order and unknown times stay last.
+  displayed.sort((left, right) => {
+    const a = left[field]
+    const b = right[field]
+    if (a === b) return 0
+    if (a === undefined) return 1
+    if (b === undefined) return -1
+    return newestFirst ? b - a : a - b
+  })
   const selection = new Set(read(selected))
+  const canSort = displayed.length > 1
+  const menuOpen = canSort && read(sortMenuOpen)
+  const mixedVisibility = displayed.some(row => row.visible) && displayed.some(row => !row.visible)
   const selectable = displayed.filter(row => row.action)
   const selectedRows = selectable.filter(row => selection.has(row.path))
   const pathsToShow = selectedRows.filter(row => row.action === 'show').map(row => row.path)
@@ -282,39 +313,68 @@ export default function Panel() {
         </EmptyState>
       ) : (
         <>
-          {(selectable.length > 0 || query) && (
+          {(canSort || selectable.length > 0 || query) && (
             <Box
               gap="xs"
               paddingX="md"
-              paddingY="xs"
+              paddingY={selectedRows.length ? 'xs' : 'none'}
               radius="md"
               background={selectedRows.length > 0 ? 'accent' : 'none'}
             >
               <Row gap="xs" align="center" justify="between" wrap>
-                {selectable.length > 0 && (
-                  <Checkbox
-                    label={text.selectAll}
-                    checked={selectable.every(row => selection.has(row.path))}
-                    disabled={locked}
-                    onChange={checked =>
-                      set(selected, checked ? selectable.map(row => row.path) : [])
-                    }
-                  />
+                <Box grow minWidth={0} gap="xs">
+                  {selectable.length > 0 && (
+                    <Checkbox
+                      label={text.selectAll}
+                      checked={selectable.every(row => selection.has(row.path))}
+                      disabled={locked}
+                      onChange={checked =>
+                        changeSelection(checked ? selectable.map(row => row.path) : [])
+                      }
+                    />
+                  )}
+                  {query && !selectedRows.length && (
+                    <Text muted size="xs">
+                      {text.resultCount(displayed.length)}
+                    </Text>
+                  )}
+                </Box>
+                {canSort && (
+                  <Box direction="row" align="center" gap="none" shrink={false}>
+                    <Button
+                      key="sort-field"
+                      size="xs"
+                      variant="ghost"
+                      icon={menuOpen ? 'collapse' : 'expand'}
+                      tooltip={text.sortBy}
+                      onPress={() => set(sortMenuOpen, !read(sortMenuOpen))}
+                    >
+                      {text[field]}
+                    </Button>
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      tooltip={newestFirst ? text.switchToAscending : text.switchToDescending}
+                      onPress={() => {
+                        set(sortMenuOpen, false)
+                        set(descending, !read(descending))
+                      }}
+                    >
+                      {newestFirst ? '↓' : '↑'}
+                    </Button>
+                  </Box>
                 )}
-                {selectedRows.length > 0 ? (
+              </Row>
+              {canSort && field === 'committedAt' && displayed[0].committedAt === undefined && (
+                <Text size="xs" muted>
+                  {text.noCommitTimes}
+                </Text>
+              )}
+              {selectedRows.length > 0 && (
+                <Row gap="xs" align="center" wrap>
                   <Text size="sm" tone="accent" weight="medium">
                     {text.selectedCount(selectedRows.length)}
                   </Text>
-                ) : (
-                  query && (
-                    <Text muted size="sm">
-                      {text.resultCount(displayed.length)}
-                    </Text>
-                  )
-                )}
-              </Row>
-              {selectedRows.length > 0 && (
-                <Row gap="xs" wrap>
                   {pathsToShow.length > 0 && (
                     <Button
                       size="sm"
@@ -339,82 +399,120 @@ export default function Panel() {
               )}
             </Box>
           )}
-          <Separator />
-          <List label={text.lists[mode]}>
-            {displayed.map(row => (
-              <ListItem key={row.path}>
-                <Box
-                  direction="row"
-                  align="center"
-                  gap="xs"
-                  width="100%"
-                  minHeight={32}
-                  paddingX="xs"
-                  radius="md"
-                  background={row.action && selection.has(row.path) ? 'accent' : 'none'}
-                >
-                  <Box grow minWidth={0} gap="xs">
-                    {row.action ? (
-                      <Checkbox
-                        label={row.name}
-                        description={
-                          mode === 'all'
-                            ? row.visible
-                              ? text.shownInSidebar
-                              : text.hiddenInSidebar
-                            : undefined
-                        }
-                        checked={selection.has(row.path)}
-                        disabled={locked}
-                        onChange={checked => {
-                          set(
-                            selected,
-                            checked
-                              ? [...new Set([...read(selected), row.path])]
-                              : read(selected).filter(path => path !== row.path)
-                          )
-                        }}
-                      />
-                    ) : (
-                      <Stack gap="xs">
-                        <Text weight="semibold">{row.name}</Text>
-                        <Text muted size="xs">
-                          {text.shownBySource}
-                        </Text>
-                      </Stack>
-                    )}
-                    {(nameCounts.get(row.name) ?? 0) > 1 && (
-                      <Text muted size="xs" truncate>
-                        {row.path}
-                      </Text>
-                    )}
-                  </Box>
-                  {row.action && (
-                    <Box shrink={false}>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={locked}
-                        tooltip={row.path}
-                        onPress={() => changeVisibility([row.path], row.action === 'show')}
-                      >
-                        {row.action === 'show' ? text.show : text.hide}
-                      </Button>
+          <Row gap="none" align="start">
+            <Box grow minWidth={0} gap="sm">
+              <Separator />
+              <List label={text.lists[mode]}>
+                {displayed.map(row => (
+                  <ListItem key={row.path}>
+                    <Box
+                      direction="row"
+                      align="center"
+                      gap="xs"
+                      width="100%"
+                      minHeight={32}
+                      paddingX="xs"
+                      radius="md"
+                      background={row.action && selection.has(row.path) ? 'accent' : 'none'}
+                    >
+                      <Box grow minWidth={0} gap="xs">
+                        {row.action ? (
+                          <Checkbox
+                            label={row.name}
+                            description={
+                              mixedVisibility
+                                ? row.visible
+                                  ? text.shownInSidebar
+                                  : text.hiddenInSidebar
+                                : undefined
+                            }
+                            checked={selection.has(row.path)}
+                            disabled={locked}
+                            onChange={checked => {
+                              changeSelection(
+                                checked
+                                  ? [...new Set([...read(selected), row.path])]
+                                  : read(selected).filter(path => path !== row.path)
+                              )
+                            }}
+                          />
+                        ) : (
+                          <Stack gap="xs">
+                            <Text weight="semibold">{row.name}</Text>
+                            <Text muted size="xs">
+                              {text.shownBySource}
+                            </Text>
+                          </Stack>
+                        )}
+                        {(nameCounts.get(row.name) ?? 0) > 1 && (
+                          <Text muted size="xs" truncate>
+                            {row.path}
+                          </Text>
+                        )}
+                      </Box>
+                      {row.action && (
+                        <Box shrink={false}>
+                          <Button
+                            size="xs"
+                            variant="ghost"
+                            disabled={locked}
+                            tooltip={row.path}
+                            onPress={() => changeVisibility([row.path], row.action === 'show')}
+                          >
+                            {row.action === 'show' ? text.show : text.hide}
+                          </Button>
+                        </Box>
+                      )}
                     </Box>
-                  )}
+                  </ListItem>
+                ))}
+              </List>
+            </Box>
+            {/* Anchor the menu at the right edge without reserving space in the list. */}
+            {menuOpen && (
+              <Box
+                key="sort-overlay"
+                direction="row"
+                width={0}
+                shrink={false}
+                justify="end"
+                align="start"
+              >
+                <Box
+                  key="sort-menu"
+                  direction="column"
+                  shrink={false}
+                  align="stretch"
+                  padding="xs"
+                  background="card"
+                  border
+                  radius="md"
+                >
+                  {sortFields.map(value => (
+                    <Button
+                      key={value}
+                      size="xs"
+                      variant="ghost"
+                      icon={field === value ? 'check' : undefined}
+                      onPress={() => chooseSortField(value)}
+                    >
+                      {text[value]}
+                    </Button>
+                  ))}
                 </Box>
-              </ListItem>
-            ))}
-          </List>
+                <Box width={12} shrink={false} />
+              </Box>
+            )}
+          </Row>
         </>
       )}
     </Stack>
   )
 
   return (
-    <Stack gap="md">
+    <Stack gap="sm">
       <Row gap="sm" align="center" justify="between" wrap>
-        <Heading level={2}>{text.title}</Heading>
+        <Heading level={1}>{text.title}</Heading>
         <Row gap="none" align="center">
           {isRefreshing && <Spinner label={text.refreshingWorktrees} labelHidden />}
           <Button
@@ -429,25 +527,24 @@ export default function Panel() {
           </Button>
         </Row>
       </Row>
-      <Box background="muted" border radius="lg" padding="sm" gap="sm">
-        <Select
-          label={text.project}
-          placeholder={text.chooseProject}
-          value={read(project)}
-          options={options}
-          disabled={locked || options.length === 0}
-          onChange={chooseProject}
-        />
-        <Input
-          label={text.search}
-          labelHidden
-          type="search"
-          placeholder={text.searchPlaceholder}
-          value={read(search)}
-          disabled={options.length === 0}
-          onChange={updateSearch}
-        />
-      </Box>
+      <Select
+        label={text.project}
+        labelHidden
+        placeholder={text.chooseProject}
+        value={read(project)}
+        options={options}
+        disabled={locked || options.length === 0}
+        onChange={chooseProject}
+      />
+      <Input
+        label={text.search}
+        labelHidden
+        type="search"
+        placeholder={text.searchPlaceholder}
+        value={read(search)}
+        disabled={options.length === 0}
+        onChange={updateSearch}
+      />
       <Tabs label={text.visibility} value={mode} onChange={chooseFilter}>
         {visibilityFilters.map(value => (
           <Tab

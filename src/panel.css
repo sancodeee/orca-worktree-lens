@@ -1,0 +1,351 @@
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+
+:root {
+  color-scheme: light;
+  font: 14px/20px var(--orca-font-sans, system-ui, sans-serif);
+  color: var(--orca-foreground);
+  background: var(--orca-card, var(--orca-background));
+  --hover: color-mix(in srgb, var(--orca-foreground) 8%, transparent);
+  --selected: color-mix(in srgb, var(--orca-primary) 12%, transparent);
+}
+:root.dark {
+  color-scheme: dark;
+}
+body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px 12px 12px;
+  margin: 0;
+  user-select: none;
+}
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, currentColor 36%, transparent);
+  border-radius: 4px;
+}
+
+header,
+.toolbar,
+#feedback,
+#bulk,
+nav,
+#sorting,
+label,
+li,
+button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+header,
+.toolbar,
+#feedback {
+  justify-content: space-between;
+}
+h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+button,
+select,
+input {
+  color: inherit;
+  font: inherit;
+  border: 0;
+  background: transparent;
+  margin: 0;
+}
+button,
+select,
+label,
+input[type='checkbox'] {
+  cursor: pointer;
+}
+button {
+  justify-content: center;
+  min-height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+button:hover:not(:disabled),
+button:focus-visible {
+  background: var(--hover);
+}
+:focus-visible {
+  outline: 2px solid var(--orca-ring);
+  outline-offset: 1px;
+}
+:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#refresh,
+#bulk button,
+#undo,
+#empty button {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+#refresh[aria-busy='true'] svg {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.project {
+  position: relative;
+}
+select,
+input[type='search'],
+input[type='checkbox'] {
+  appearance: none;
+  border: 1px solid var(--orca-input, var(--orca-border));
+  border-radius: 8px;
+  box-shadow: 0 1px 2px #0001;
+}
+select,
+input[type='search'] {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+}
+select {
+  height: 32px;
+  padding-right: 32px;
+  text-overflow: ellipsis;
+}
+option {
+  background: var(--orca-popover);
+  color: var(--orca-popover-foreground);
+}
+.project::after,
+#sort-field::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border: solid var(--orca-muted-foreground);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.project::after {
+  position: absolute;
+  right: 17px;
+  top: 13px;
+  pointer-events: none;
+}
+input::placeholder,
+small {
+  color: color-mix(in srgb, currentColor 70%, var(--orca-card));
+}
+nav {
+  gap: 6px;
+  padding: 0 4px;
+}
+nav button {
+  color: color-mix(in srgb, var(--orca-foreground) 65%, var(--orca-card));
+  height: 36px;
+  font-size: 14px;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+}
+nav button[aria-pressed='true'] {
+  color: inherit;
+  border-color: currentColor;
+}
+
+#controls {
+  padding: 0 12px;
+  border-radius: 8px;
+}
+#controls:has(#bulk:not([hidden])) {
+  padding-block: 4px;
+  background: var(--selected);
+}
+#bulk {
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+#bulk button,
+#empty button {
+  border: 1px solid var(--orca-border);
+}
+#sorting {
+  gap: 0;
+}
+#sort-field::before {
+  width: 4px;
+  height: 4px;
+}
+#sort-field[aria-expanded='true']::before {
+  transform: translateY(1px) rotate(225deg);
+}
+#direction {
+  font-size: 14px;
+}
+small {
+  display: block;
+  font-size: 12px;
+  line-height: 16px;
+  margin-top: 2px;
+}
+
+ul {
+  padding: 8px 0 0;
+  margin: 0;
+  border-top: 1px solid var(--orca-border);
+}
+li {
+  min-height: 32px;
+  padding: 0 4px;
+  margin: 0 8px;
+  gap: 4px;
+  border-radius: 8px;
+}
+li + li {
+  margin-top: 12px;
+}
+li:first-child {
+  margin-top: 6px;
+}
+li:last-child {
+  margin-bottom: 6px;
+}
+li:has(:checked),
+li.context-target {
+  background: var(--selected);
+}
+li > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+li > div > small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+label {
+  align-items: flex-start;
+}
+input[type='checkbox'] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  background: var(--orca-background);
+  border-radius: 4px;
+}
+input:checked,
+input:indeterminate {
+  background: var(--orca-primary);
+  border-color: var(--orca-primary);
+}
+input:indeterminate::before {
+  content: '';
+  display: block;
+  margin: 6px 3px;
+  border-top: 2px solid var(--orca-primary-foreground);
+}
+input:checked::before {
+  content: '';
+  display: block;
+  margin: 1px 4px;
+  width: 4px;
+  height: 8px;
+  border: solid var(--orca-primary-foreground);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+#failure,
+#feedback,
+#empty {
+  padding: 8px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+#feedback {
+  background: color-mix(in srgb, #16a34a 12%, transparent);
+}
+#failure {
+  color: var(--orca-destructive);
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+#empty {
+  text-align: center;
+  padding-block: 24px;
+}
+#empty button {
+  margin: 12px auto 0;
+}
+
+[popover],
+#notice {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 4px;
+  max-width: calc(100vw - 12px);
+  background: var(--orca-popover, var(--orca-card));
+  color: var(--orca-popover-foreground, var(--orca-foreground));
+  border: 1px solid var(--orca-border);
+  border-radius: 8px;
+  box-shadow: 0 3px 10px #0002;
+}
+[popover] button {
+  justify-content: flex-start;
+  width: 100%;
+}
+[popover] button:focus-visible {
+  outline: none;
+  background: var(--orca-accent);
+  color: var(--orca-accent-foreground);
+}
+#sort-menu button {
+  gap: 4px;
+}
+#sort-menu button::before {
+  content: '';
+  width: 12px;
+}
+#sort-menu [aria-checked='true']::before {
+  content: '✓';
+}
+#copy-name {
+  min-height: 28px;
+  font-size: 13px;
+  white-space: normal;
+}
+#notice {
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  padding: 6px 12px;
+  font-size: 13px;
+  pointer-events: none;
+}

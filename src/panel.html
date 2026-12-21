@@ -1,0 +1,63 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="./panel.css" />
+    <script type="module" src="./view.ts"></script>
+  </head>
+  <body>
+    <header>
+      <h1></h1>
+      <button id="refresh">
+        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 12a9 9 0 0 1 15-6l3 3m0-6v6h-6M21 12a9 9 0 0 1-15 6l-3-3m0 6v-6h6" />
+        </svg>
+        <span></span>
+      </button>
+    </header>
+    <div class="project">
+      <select id="project"></select>
+    </div>
+    <input type="search" id="search" autocomplete="off" spellcheck="false" />
+    <nav id="tabs"></nav>
+    <div id="failure" role="alert" hidden></div>
+    <div id="feedback" hidden>
+      <span role="status"></span>
+      <button id="undo"></button>
+    </div>
+    <div id="empty" hidden>
+      <span></span>
+      <button hidden></button>
+    </div>
+    <section id="controls" hidden>
+      <div class="toolbar">
+        <div>
+          <label id="select-all"><input type="checkbox" /><span></span></label>
+          <small id="count" hidden></small>
+        </div>
+        <div id="sorting">
+          <button id="sort-field" aria-haspopup="menu" aria-controls="sort-menu"></button>
+          <button id="direction"></button>
+        </div>
+      </div>
+      <small id="no-times" hidden></small>
+      <div id="bulk" hidden>
+        <span></span>
+        <button id="show-selected"></button>
+        <button id="hide-selected"></button>
+      </div>
+    </section>
+    <ul id="worktrees" hidden></ul>
+    <div id="sort-menu" role="menu" popover="auto"></div>
+    <div id="row-menu" role="menu" popover="auto">
+      <button role="menuitem" id="copy-name">
+        <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="8" y="8" width="13" height="13" rx="2" />
+          <path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2" />
+        </svg>
+        <span></span>
+      </button>
+    </div>
+    <div id="notice" role="status" hidden></div>
+  </body>
+</html>

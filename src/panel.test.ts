@@ -1,471 +1,288 @@
 import assert from 'node:assert/strict'
-import { hostError, mockHost, mount, test } from 'orca/testing'
+import test from 'node:test'
+import type { PluginBridgeApi } from 'orca/host'
+import type { MockRequests } from 'orca/testing'
 import { visibilityError } from './localization.ts'
-import * as panelModule from './panel.tsx'
+import { WorktreePanel } from './panel.ts'
 import type { VisibilityResult } from './protocol.ts'
 import type { Worktree } from './visibility.ts'
 
-test('sort controls order the filtered worktrees by either time and keep the selection', async () => {
-  const rows: Worktree[] = [
-    { name: 'Alpha', path: '/a', visible: false, action: 'show', createdAt: 10, committedAt: 40 },
-    { name: 'Unknown', path: '/u', visible: true, action: 'hide' },
-    { name: 'Beta', path: '/b', visible: true, action: 'hide', createdAt: 30, committedAt: 20 },
-    { name: 'Gamma', path: '/c', visible: false, action: 'show', createdAt: 20, committedAt: 40 }
-  ]
-  const host = mockHost({
-    requests: {
-      'visibility.projects': [
-        { id: 'app', name: 'App' },
-        { id: 'docs', name: 'Docs' }
-      ],
-      'visibility.list': ({ repoId }) => (repoId === 'app' ? rows : rows.slice(0, 3))
+const docs = { id: 'docs', name: 'Documentation' }
+const app = { id: 'app', name: 'Application' }
+const draft: Worktree = { name: 'Draft', path: '/docs/draft', visible: false, action: 'show' }
+const guide: Worktree = { name: 'Guide', path: '/docs/guide', visible: true, action: 'hide' }
+const notes: Worktree = { name: 'Notes', path: '/docs/notes', visible: false, action: 'show' }
+const release: Worktree = { name: 'Release', path: '/app/release', visible: true, action: 'hide' }
+
+function createPanel(handlers: MockRequests, locale = 'zh-CN', render = () => {}) {
+  const requests: MockRequests = { 'visibility.projects': [docs], ...handlers }
+  const request = async (method: string, input: unknown) => {
+    const handler = requests[method]
+    assert.notEqual(handler, undefined, method)
+    return typeof handler === 'function' ? handler(input) : handler
+  }
+  return new WorktreePanel({ request: request as PluginBridgeApi['request'] }, locale, render)
+}
+
+const order = (panel: WorktreePanel) => panel.results.displayed.map(row => row.name)
+
+test('copy uses only the targeted display name and preserves selection, sort order and undo', async () => {
+  const requests: unknown[] = []
+  const row = { ...guide, name: 'feature/中文', action: null }
+  const rows = [draft, row, { ...row, path: '/elsewhere' }]
+  const panel = createPanel({
+    'visibility.list': rows,
+    'visibility.copyName': input => {
+      requests.push(input)
+      return null
     }
   })
-  const panel = await mount(panelModule, { host, locale: 'zh-CN' })
-  const order = () => panel.findAll({ type: 'ListItem' }).map(item => item.key)
-  const field = { testId: 'sort-field' }
-  const menu = { testId: 'sort-menu' }
-  const descending = { type: 'Button', text: '↓' }
-  const ascending = { type: 'Button', text: '↑' }
+  await panel.start(Promise.resolve(null))
+  panel.selected.add(draft.path)
+  panel.sortField = 'committedAt'
+  panel.undo = { paths: [draft.path], show: true }
+  const before = panel.results
+  assert.deepEqual(requests, [])
+  assert.equal(await panel.copyName(row), '已复制工作树名称')
+  assert.deepEqual(requests, [{ name: 'feature/中文' }])
+  assert.deepEqual(panel.results, before)
+  assert.deepEqual(panel.undo, { paths: [draft.path], show: true })
+  assert.equal(panel.sortField, 'committedAt')
+  assert.equal(panel.text.copyName, '复制工作树名称')
+})
 
-  try {
-    const trigger = panel.find(field)
-    assert.equal(trigger?.type, 'Button')
-    assert.equal(trigger?.text, '创建时间')
-    assert.equal(trigger?.props.size, 'xs')
-    assert.equal(trigger?.props.variant, 'ghost')
-    assert.equal(panel.find(menu), null)
-    await panel.press(field)
-    assert.equal(panel.find({ testId: 'sort-overlay' })?.props.width, 0)
-    assert.equal(panel.find(menu)?.props.direction, 'column')
-    assert.equal(panel.find({ testId: 'createdAt' })?.props.icon, 'check')
-    assert.equal(panel.find({ testId: 'committedAt' })?.text, '提交时间')
-    assert.deepEqual(order(), ['/b', '/c', '/a', '/u'])
-    await panel.press(field)
-    assert.equal(panel.find(menu), null)
-    await panel.press(field)
-    await panel.toggle({ label: 'Gamma' })
-    assert.equal(panel.find(menu), null)
-    assert.equal(panel.find(descending)?.props.variant, 'ghost')
-    assert.equal(panel.find(descending)?.props.tooltip, '当前倒序，点击切换为正序')
-    await panel.press(descending)
-    assert.deepEqual(order(), ['/a', '/c', '/b', '/u'])
-    await panel.press(field)
-    await panel.press({ testId: 'committedAt' })
-    assert.equal(panel.find(field)?.text, '提交时间')
-    assert.equal(panel.find(menu), null)
-    assert.deepEqual(order(), ['/b', '/a', '/c', '/u'])
-    assert.equal(panel.find(ascending)?.props.tooltip, '当前正序，点击切换为倒序')
-    await panel.press(ascending)
-    assert.deepEqual(order(), ['/a', '/c', '/b', '/u'])
-    assert.equal(panel.valueOf({ label: 'Gamma' }), true)
+test('a clipboard failure reports a localized error independently of visibility feedback', async () => {
+  const panel = createPanel(
+    {
+      'visibility.copyName': () => {
+        throw new Error('failed')
+      }
+    },
+    'en-US'
+  )
+  panel.message = 'Shown 1 worktree'
+  assert.equal(panel.text.copyName, 'Copy worktree name')
+  assert.equal(await panel.copyName(draft), 'Could not copy the worktree name. Try again.')
+  assert.equal(panel.message, 'Shown 1 worktree')
+  assert.equal(panel.actionError, '')
+})
 
-    await panel.select({ label: '显示状态' }, 'hidden')
-    await panel.type({ label: '搜索工作树' }, 'a')
-    assert.deepEqual(order(), ['/a', '/c'])
-    await panel.press(field)
-    assert.equal(panel.find({ testId: 'committedAt' })?.props.icon, 'check')
-    await panel.press({ testId: 'createdAt' })
-    assert.deepEqual(order(), ['/c', '/a'])
-    await panel.press(descending)
-    await panel.select({ label: '项目' }, 'docs')
-    assert.deepEqual(order(), ['/a', '/b', '/u'])
-    assert.ok(panel.find(ascending))
-    assert.deepEqual(panel.errors, [])
-  } finally {
-    await panel.unmount()
-  }
+test('sorting by either time preserves selection, uses stable ties and keeps unknown times last', async () => {
+  const rows = [
+    { ...draft, createdAt: 10, committedAt: 40 },
+    release,
+    { ...guide, createdAt: 30, committedAt: 20 },
+    { ...notes, createdAt: 20, committedAt: 40 }
+  ]
+  const panel = createPanel({
+    'visibility.projects': [app, docs],
+    'visibility.list': ({ repoId }) => (repoId === 'app' ? rows : rows.slice(0, 3))
+  })
+  await panel.start(Promise.resolve(null))
+  assert.deepEqual(order(panel), ['Guide', 'Notes', 'Draft', 'Release'])
+  panel.selected.add(notes.path)
+  panel.descending = false
+  assert.deepEqual(order(panel), ['Draft', 'Notes', 'Guide', 'Release'])
+  panel.sortField = 'committedAt'
+  assert.deepEqual(order(panel), ['Guide', 'Draft', 'Notes', 'Release'])
+  panel.descending = true
+  assert.deepEqual(order(panel), ['Draft', 'Notes', 'Guide', 'Release'])
+  assert.deepEqual(panel.results.pathsToShow, [notes.path])
+  panel.chooseFilter('hidden')
+  panel.updateSearch('/docs')
+  assert.deepEqual(order(panel), ['Draft', 'Notes'])
+  panel.sortField = 'createdAt'
+  assert.deepEqual(order(panel), ['Notes', 'Draft'])
+  panel.descending = false
+  await panel.chooseProject('docs')
+  assert.deepEqual(order(panel), ['Draft', 'Guide', 'Release'])
 })
 
 test('manual refresh picks up new commits and a visibility change keeps the order', async () => {
-  const rows: Worktree[] = [
-    { name: 'Alpha', path: '/a', visible: false, action: 'show', committedAt: 10 },
-    { name: 'Beta', path: '/b', visible: true, action: 'hide', committedAt: 20 }
+  let rows: Worktree[] = [
+    { ...draft, committedAt: 10 },
+    { ...guide, committedAt: 20 }
   ]
-  const host = mockHost({
-    requests: {
-      'visibility.projects': [{ id: 'app', name: 'App' }],
-      'visibility.list': () => rows,
-      'visibility.set': () => ({
-        worktrees: [{ ...rows[0], visible: true, action: 'hide' }, rows[1]],
-        changed: ['/a'],
-        blocked: []
-      })
+  const panel = createPanel({
+    'visibility.list': () => rows,
+    'visibility.set': () => {
+      rows = [{ ...rows[0], visible: true, action: 'hide' }, rows[1]]
+      return { worktrees: rows, changed: [draft.path], blocked: [] }
     }
   })
-  const panel = await mount(panelModule, { host, locale: 'en', visible: false })
-  const order = () => panel.findAll({ type: 'ListItem' }).map(item => item.key)
-  try {
-    await panel.press({ type: 'Button', text: 'Created' })
-    await panel.press({ type: 'Button', text: 'Last commit' })
-    assert.deepEqual(order(), ['/b', '/a'])
-    await panel.press({ type: 'Button', text: 'Show' })
-    assert.deepEqual(order(), ['/b', '/a'])
-    rows[0] = { ...rows[0], visible: true, action: 'hide', committedAt: 30 }
-    await panel.press({ type: 'Button', text: 'Refresh' })
-    assert.deepEqual(order(), ['/a', '/b'])
-    assert.deepEqual(panel.errors, [])
-  } finally {
-    await panel.unmount()
-  }
+  await panel.start(Promise.resolve(null))
+  panel.sortField = 'committedAt'
+  assert.deepEqual(order(panel), ['Guide', 'Draft'])
+  await panel.changeVisibility([draft.path], true)
+  assert.deepEqual(order(panel), ['Guide', 'Draft'])
+  rows = [{ ...rows[0], committedAt: 30 }, rows[1]]
+  await panel.refreshProjects()
+  assert.deepEqual(order(panel), ['Draft', 'Guide'])
 })
 
-test('the panel defaults to the focused workspace project and follows project changes', async () => {
-  const project = { label: 'Project' }
-  const workspace = (workspaceId: string) => ({
-    workspaceId,
-    branch: 'main',
-    displayName: 'Main',
-    terminals: []
+test('follows workspace project changes without overriding a manual choice within one project', async () => {
+  const panel = createPanel({
+    'visibility.projects': [docs, app],
+    'visibility.projectForWorkspace': ({ workspaceId }) =>
+      workspaceId === 'folder' ? null : workspaceId === 'active-app' ? 'app' : 'docs',
+    'visibility.list': ({ repoId }) => (repoId === 'app' ? [release] : [guide])
   })
-  const host = mockHost({
-    capabilities: ['workspace:read'],
-    results: { 'workspace.readContext': workspace('active-app') },
-    requests: {
-      'visibility.projects': [
-        { id: 'docs', name: 'Documentation' },
-        { id: 'app', name: 'App' }
-      ],
-      'visibility.projectForWorkspace': ({ workspaceId }) =>
-        workspaceId === 'folder' ? null : workspaceId === 'active-app' ? 'app' : 'docs',
-      'visibility.list': ({ repoId }) => [
-        { name: repoId, path: '/' + repoId, visible: false, action: 'show' }
-      ]
-    }
+  await panel.start(Promise.resolve({ workspaceId: 'active-app' }))
+  assert.equal(panel.project, 'app')
+  assert.deepEqual(order(panel), ['Release'])
+  await panel.followWorkspace('active-docs')
+  assert.equal(panel.project, 'docs')
+  assert.deepEqual(order(panel), ['Guide'])
+  await panel.chooseProject('app')
+  await panel.followWorkspace('active-docs')
+  await panel.followWorkspace('another-docs-worktree')
+  await panel.followWorkspace('folder')
+  assert.equal(panel.project, 'app')
+})
+
+test('follows the first workspace opened after starting with no projects', async () => {
+  let available: (typeof docs)[] = []
+  const panel = createPanel({
+    'visibility.projects': () => available,
+    'visibility.projectForWorkspace': 'docs',
+    'visibility.list': [guide]
   })
-  const panel = await mount(panelModule, { host, locale: 'en' })
-
-  try {
-    assert.equal(panel.valueOf(project), 'app')
-    assert.ok(panel.find({ label: 'app' }))
-    assert.equal(panel.find({ label: 'docs' }), null)
-    await panel.emit('workspace.changed', { context: workspace('active-docs') })
-    assert.equal(panel.valueOf(project), 'docs')
-    assert.ok(panel.find({ label: 'docs' }))
-
-    await panel.select(project, 'app')
-    await panel.emit('workspace.changed', { context: workspace('active-docs') })
-    await panel.emit('workspace.changed', { context: workspace('another-docs-worktree') })
-    assert.equal(panel.valueOf(project), 'app')
-    await panel.emit('workspace.changed', { context: workspace('folder') })
-    assert.equal(panel.valueOf(project), 'app')
-    assert.deepEqual(panel.errors, [])
-  } finally {
-    await panel.unmount()
-  }
+  await panel.start(Promise.resolve(null))
+  assert.deepEqual(order(panel), [])
+  available = [docs]
+  await panel.followWorkspace('new-docs')
+  assert.deepEqual(order(panel), ['Guide'])
 })
 
 test('a visibility change that finishes after switching projects cannot overwrite the new list', async () => {
-  const draft: Worktree = { name: 'Draft', path: '/docs/draft', visible: false, action: 'show' }
-  const release: Worktree = { name: 'Release', path: '/app/release', visible: true, action: 'hide' }
   let finishChange!: (result: VisibilityResult) => void
-  const pendingChange = new Promise<VisibilityResult>(resolve => {
+  const pending = new Promise<VisibilityResult>(resolve => {
     finishChange = resolve
   })
-  const host = mockHost({
-    capabilities: ['workspace:read'],
-    results: { 'workspace.readContext': null },
-    requests: {
-      'visibility.projects': [
-        { id: 'docs', name: 'Documentation' },
-        { id: 'app', name: 'App' }
-      ],
-      'visibility.projectForWorkspace': 'app',
-      'visibility.list': ({ repoId }) => (repoId === 'docs' ? [draft] : [release]),
-      'visibility.set': () => pendingChange
-    }
+  const panel = createPanel({
+    'visibility.projects': [docs, app],
+    'visibility.projectForWorkspace': 'app',
+    'visibility.list': ({ repoId }) => (repoId === 'docs' ? [draft] : [release]),
+    'visibility.set': () => pending
   })
-  const panel = await mount(panelModule, { host, locale: 'en' })
-
-  try {
-    const show = panel.press({ type: 'Button', text: 'Show' })
-    await new Promise<void>(resolve => setImmediate(resolve))
-    const switchProject = panel.emit('workspace.changed', {
-      context: { workspaceId: 'active-app', branch: 'main', displayName: 'Main', terminals: [] }
-    })
-    try {
-      await new Promise<void>(resolve => setImmediate(resolve))
-      assert.ok(panel.find({ label: 'Release' }))
-    } finally {
-      finishChange({
-        worktrees: [{ ...draft, visible: true, action: 'hide' }],
-        changed: [draft.path],
-        blocked: []
-      })
-      await Promise.all([show, switchProject])
-    }
-    assert.equal(panel.valueOf({ label: 'Project' }), 'app')
-    assert.ok(panel.find({ label: 'Release' }))
-    assert.equal(panel.find({ label: 'Draft' }), null)
-    assert.equal(panel.find({ type: 'Button', text: 'Undo' }), null)
-    assert.deepEqual(panel.errors, [])
-  } finally {
-    await panel.unmount()
-  }
+  await panel.start(Promise.resolve(null))
+  const show = panel.changeVisibility([draft.path], true)
+  await panel.followWorkspace('active-app')
+  assert.deepEqual(order(panel), ['Release'])
+  finishChange({
+    worktrees: [{ ...draft, visible: true, action: 'hide' }],
+    changed: [draft.path],
+    blocked: []
+  })
+  await show
+  assert.equal(panel.project, 'app')
+  assert.deepEqual(order(panel), ['Release'])
+  assert.equal(panel.undo, null)
 })
 
-test('the display status selector filters only the active project and combines with search', async () => {
-  const projectWorktrees: Record<string, Worktree[]> = {
-    docs: [
-      { name: 'Guide', path: '/docs/guide', visible: true, action: 'hide' },
-      { name: 'Draft', path: '/docs/draft', visible: false, action: 'show' },
-      { name: 'Notes', path: '/docs/notes', visible: false, action: 'show' }
-    ],
-    app: [{ name: 'Release', path: '/app/release', visible: true, action: 'hide' }]
-  }
-  const host = mockHost({
-    requests: {
-      'visibility.projects': [
-        { id: 'docs', name: 'Documentation' },
-        { id: 'app', name: 'App' }
-      ],
-      'visibility.list': ({ repoId }) => projectWorktrees[repoId]
-    }
+test('project selection, visibility filters and searches update counts and clear stale selections', async () => {
+  const panel = createPanel({
+    'visibility.projects': [docs, app],
+    'visibility.list': ({ repoId }) => (repoId === 'docs' ? [guide, draft, notes] : [release])
   })
-  const panel = await mount(panelModule, { host, locale: 'zh-CN' })
-  const status = { label: '显示状态' }
-
-  try {
-    assert.ok(panel.find({ type: 'Heading', text: '工作树视图' }))
-    assert.equal(panel.valueOf(status), 'all')
-    assert.equal(panel.find({ label: 'Guide' })?.props.description, '侧栏已显示')
-    assert.equal(panel.find({ label: 'Draft' })?.props.description, '侧栏已隐藏')
-    await panel.type({ label: '搜索工作树' }, '/docs/draft')
-    assert.equal(panel.find({ label: 'Draft' })?.props.description, undefined)
-    assert.equal(panel.find({ type: 'Button', text: /^[↑↓]$/ }), null)
-    await panel.type({ label: '搜索工作树' }, '', { replace: true })
-    await panel.select(status, 'shown')
-    assert.ok(panel.find({ label: 'Guide' }))
-    assert.equal(panel.find({ testId: 'sort-field' }), null)
-    assert.equal(panel.find({ label: 'Draft' }), null)
-
-    await panel.select(status, 'hidden')
-    assert.equal(panel.find({ label: 'Guide' }), null)
-    assert.equal(panel.find({ testId: 'sort-field' })?.text, '创建时间')
-    await panel.press({ testId: 'sort-field' })
-    assert.ok(panel.find({ testId: 'sort-menu' }))
-    assert.ok(panel.find({ label: 'Draft' }))
-    assert.ok(panel.find({ label: 'Notes' }))
-
-    await panel.type({ label: '搜索工作树' }, 'draft')
-    assert.equal(panel.find({ testId: 'sort-field' }), null)
-    assert.ok(panel.find({ label: 'Draft' }))
-    assert.equal(panel.find({ label: 'Notes' }), null)
-
-    await panel.toggle({ label: '全选' })
-    assert.equal(panel.valueOf({ label: '全选' }), true)
-    assert.equal(panel.valueOf({ label: 'Draft' }), true)
-    assert.ok(panel.find({ type: 'Text', text: '已选 1 项' }))
-    assert.ok(panel.find({ type: 'Button', text: '显示选中' }))
-    assert.equal(panel.find({ type: 'Button', text: '隐藏选中' }), null)
-
-    await panel.type({ label: '搜索工作树' }, 'missing', { replace: true })
-    assert.ok(panel.find({ label: '没有符合条件的工作树' }))
-    assert.equal(panel.find({ testId: 'sort-field' }), null)
-    await panel.press({ type: 'Button', text: '清除搜索' })
-    assert.equal(panel.find({ testId: 'sort-menu' }), null)
-    assert.equal(panel.find({ testId: 'sort-field' })?.text, '创建时间')
-    assert.equal(panel.valueOf(status), 'hidden')
-    assert.ok(panel.find({ label: 'Draft' }))
-    assert.ok(panel.find({ label: 'Notes' }))
-    assert.equal(panel.find({ type: 'Button', text: '显示选中' }), null)
-
-    await panel.select({ label: '项目' }, 'app')
-    assert.equal(panel.valueOf(status), 'all')
-    assert.ok(panel.find({ label: 'Release' }))
-    assert.equal(panel.find({ label: 'Draft' }), null)
-
-    await panel.select(status, 'hidden')
-    assert.ok(panel.find({ label: '当前项目没有已隐藏的工作树' }))
-    assert.deepEqual(panel.errors, [])
-  } finally {
-    await panel.unmount()
-  }
+  await panel.start(Promise.resolve(null))
+  assert.deepEqual(panel.results.counts, { all: 3, shown: 1, hidden: 2 })
+  assert.ok(panel.results.mixedVisibility)
+  panel.updateSearch('/DOCS/draft')
+  assert.ok(!panel.results.mixedVisibility)
+  assert.ok(!panel.results.canSort)
+  panel.updateSearch('')
+  panel.chooseFilter('shown')
+  assert.deepEqual(order(panel), ['Guide'])
+  panel.chooseFilter('hidden')
+  assert.ok(panel.results.canSort)
+  assert.deepEqual(order(panel), ['Draft', 'Notes'])
+  panel.updateSearch('draft')
+  panel.selected.add(draft.path)
+  assert.deepEqual(panel.results.pathsToShow, [draft.path])
+  assert.deepEqual(panel.results.pathsToHide, [])
+  panel.updateSearch('missing')
+  assert.equal(panel.results.emptyTitle, '没有符合条件的工作树')
+  panel.updateSearch('')
+  assert.equal(panel.selected.size, 0)
+  assert.equal(panel.filter, 'hidden')
+  await panel.chooseProject('app')
+  assert.equal(panel.filter, 'all')
+  assert.deepEqual(order(panel), ['Release'])
+  panel.chooseFilter('hidden')
+  assert.equal(panel.results.emptyTitle, '当前项目没有已隐藏的工作树')
 })
 
-test('bulk actions update worktree visibility and can be undone from their feedback', async () => {
-  let worktrees: Worktree[] = [
-    { name: 'Draft', path: '/docs/draft', visible: false, action: 'show' },
-    { name: 'Notes', path: '/docs/notes', visible: false, action: 'show' },
-    { name: 'Guide', path: '/docs/guide', visible: true, action: 'hide' }
-  ]
-  const host = mockHost({
-    requests: {
-      'visibility.projects': [{ id: 'docs', name: 'Documentation' }],
-      'visibility.list': () => worktrees,
-      'visibility.set': ({ repoId, paths, show }) => {
-        assert.equal(repoId, 'docs')
-        assert.deepEqual(paths, ['/docs/draft', '/docs/notes'])
-        worktrees = worktrees.map(row =>
-          paths.includes(row.path) ? { ...row, visible: show, action: show ? 'hide' : 'show' } : row
-        )
-        return { worktrees, changed: paths, blocked: [] }
-      }
-    }
-  })
-  const panel = await mount(panelModule, { host, locale: 'zh-Hans-CN' })
-  const status = { label: '显示状态' }
-
-  try {
-    await panel.select(status, 'hidden')
-    await panel.toggle({ label: '全选' })
-    assert.equal(panel.valueOf({ label: '全选' }), true)
-    assert.equal(panel.valueOf({ label: 'Draft' }), true)
-    await panel.press({ type: 'Button', text: '显示选中' })
-    assert.ok(panel.find({ type: 'Text', text: '已显示 2 项' }))
-    assert.ok(panel.find({ label: '当前项目没有已隐藏的工作树' }))
-
-    await panel.press({ type: 'Button', text: '撤销' })
-    assert.ok(panel.find({ type: 'Text', text: '已撤销 2 项' }))
-    assert.ok(panel.find({ label: 'Draft' }))
-    assert.ok(panel.find({ label: 'Notes' }))
-    assert.equal(panel.find({ label: 'Guide' }), null)
-    assert.deepEqual(panel.errors, [])
-  } finally {
-    await panel.unmount()
-  }
-})
-
-test('manual refresh dismisses operation feedback and shows progress until it reads new worktrees', async () => {
-  const hiddenWorktree: Worktree = {
-    name: 'Draft',
-    path: '/docs/draft',
-    visible: false,
-    action: 'show'
-  }
-  let worktrees: Worktree[] = [{ ...hiddenWorktree, visible: true, action: 'hide' }]
-  let pendingRead: Promise<Worktree[]> | undefined
-  let signalReadStarted: () => void
-  const readStarted = new Promise<void>(resolve => {
-    signalReadStarted = resolve
-  })
-  const host = mockHost({
-    requests: {
-      'visibility.projects': [{ id: 'docs', name: 'Documentation' }],
-      'visibility.list': () => {
-        if (!pendingRead) return worktrees
-        signalReadStarted()
-        return pendingRead
+for (const locale of ['zh-Hans-CN', 'en-GB']) {
+  test('bulk actions update visibility and can be undone in ' + locale, async () => {
+    let rows: Worktree[] = [draft, notes, { ...guide, action: null }]
+    const panel = createPanel(
+      {
+        'visibility.list': () => rows,
+        'visibility.set': ({ repoId, paths, show }) => {
+          assert.equal(repoId, 'docs')
+          assert.deepEqual(paths, [draft.path, notes.path])
+          rows = rows.map(row =>
+            paths.includes(row.path)
+              ? { ...row, visible: show, action: show ? 'hide' : 'show' }
+              : row
+          )
+          return { worktrees: rows, changed: paths, blocked: [] }
+        }
       },
-      'visibility.set': () => {
-        worktrees = [hiddenWorktree]
-        return { worktrees, changed: [hiddenWorktree.path], blocked: [] }
-      }
-    }
-  })
-  const panel = await mount(panelModule, { host, locale: 'zh-CN', visible: false })
-  const feedback = { type: 'Text', text: '已隐藏 1 项' }
-  const undo = { type: 'Button', text: '撤销' }
-  const spinner = { type: 'Spinner', label: '正在刷新工作树' }
-
-  try {
-    await panel.press({ type: 'Button', text: '隐藏' })
-    assert.ok(panel.find(feedback))
-    assert.ok(panel.find(undo))
-
-    let finishRead!: (rows: Worktree[]) => void
-    pendingRead = new Promise(resolve => {
-      finishRead = resolve
-    })
-    const refresh = panel.press({ type: 'Button', text: '刷新' })
-    try {
-      await readStarted
-      await new Promise<void>(resolve => setImmediate(resolve))
-      assert.equal(panel.find(feedback), null)
-      assert.equal(panel.find(undo), null)
-      assert.ok(panel.find(spinner))
-      assert.equal(panel.find({ type: 'Button', text: '刷新中' })?.disabled, true)
-    } finally {
-      finishRead([{ ...hiddenWorktree, name: 'Updated draft' }])
-      await refresh
-    }
-
-    assert.ok(panel.find({ label: 'Updated draft' }))
-    // Allow the minimum visible spin to finish after the mock has answered.
-    await new Promise<void>(resolve => setTimeout(resolve, 500))
-    await panel.settled()
-    assert.equal(panel.find(spinner), null)
-    assert.equal(panel.find({ type: 'Button', text: '刷新' })?.disabled, false)
-    assert.deepEqual(panel.errors, [])
-  } finally {
-    await panel.unmount()
-  }
-})
-
-test('English Orca renders the worktree controls and operation feedback in English', async () => {
-  let worktrees: Worktree[] = [
-    { name: 'Guide', path: '/docs/guide', visible: true, action: null },
-    { name: 'Draft', path: '/docs/draft', visible: false, action: 'show' }
-  ]
-  const host = mockHost({
-    requests: {
-      'visibility.projects': [{ id: 'docs', name: 'Documentation' }],
-      'visibility.list': () => worktrees,
-      'visibility.set': ({ paths, show }) => {
-        assert.deepEqual(paths, ['/docs/draft'])
-        worktrees = worktrees.map(row =>
-          paths.includes(row.path) ? { ...row, visible: show, action: show ? 'hide' : 'show' } : row
-        )
-        return { worktrees, changed: paths, blocked: [] }
-      }
-    }
-  })
-  const panel = await mount(panelModule, { host, locale: 'en-GB' })
-  const status = { label: 'Visibility' }
-
-  try {
-    assert.ok(panel.find({ type: 'Heading', text: 'Worktree Lens' }))
-    assert.equal(panel.valueOf({ label: 'Project' }), 'docs')
-    assert.equal(panel.find({ type: 'Button', text: 'Created' })?.props.tooltip, 'Sort by')
-    assert.equal(
-      panel.find({ type: 'Button', text: '↓' })?.props.tooltip,
-      'Newest first. Switch to oldest first'
+      locale
     )
-    assert.ok(panel.find({ type: 'Tab', label: 'All 2' }))
-    assert.ok(panel.find({ type: 'Tab', label: 'Hidden 1' }))
-    assert.ok(panel.find({ type: 'Text', text: 'Shown by Orca source settings' }))
-    assert.doesNotMatch(JSON.stringify(panel.tree()), /\p{Script=Han}/u)
+    await panel.start(Promise.resolve(null))
+    assert.equal(panel.results.selectable.length, 2)
+    panel.chooseFilter('hidden')
+    panel.selected = new Set(panel.results.selectable.map(row => row.path))
+    await panel.changeVisibility(panel.results.pathsToShow, true)
+    assert.equal(panel.message, locale === 'en-GB' ? 'Shown 2 worktrees' : '已显示 2 项')
+    assert.deepEqual(order(panel), [])
+    assert.ok(panel.undo)
+    await panel.changeVisibility(panel.undo.paths, panel.undo.show, true)
+    assert.equal(panel.message, locale === 'en-GB' ? 'Undid changes to 2 worktrees' : '已撤销 2 项')
+    assert.deepEqual(order(panel), ['Draft', 'Notes'])
+    assert.equal(panel.undo, null)
+  })
+}
 
-    await panel.select(status, 'hidden')
-    await panel.type({ label: 'Search worktrees' }, 'missing')
-    assert.ok(panel.find({ label: 'No matching worktrees' }))
-    await panel.press({ type: 'Button', text: 'Clear search' })
-    await panel.press({ type: 'Button', text: 'Show' })
-    assert.ok(panel.find({ type: 'Text', text: 'Shown 1 worktree' }))
-    assert.ok(panel.find({ label: 'No hidden worktrees in this project' }))
-
-    await panel.press({ type: 'Button', text: 'Undo' })
-    assert.ok(panel.find({ type: 'Text', text: 'Undid changes to 1 worktree' }))
-    assert.ok(panel.find({ label: 'Draft' }))
-    assert.doesNotMatch(JSON.stringify(panel.tree()), /\p{Script=Han}/u)
-    assert.deepEqual(panel.errors, [])
-  } finally {
-    await panel.unmount()
-  }
+test('unchanged background refresh keeps the menu intact, manual refresh clears feedback and shows progress', async () => {
+  let renders = 0
+  let rows = [draft]
+  const panel = createPanel({ 'visibility.list': () => rows }, 'zh-CN', () => {
+    renders++
+  })
+  await panel.start(Promise.resolve(null))
+  const before = renders
+  await panel.refresh()
+  assert.equal(renders, before)
+  panel.message = '已隐藏 1 项'
+  panel.undo = { paths: [draft.path], show: true }
+  rows = [{ ...draft, name: 'Updated draft' }]
+  const refresh = panel.refreshProjects()
+  assert.ok(panel.refreshing && panel.locked)
+  assert.equal(panel.message, '')
+  assert.equal(panel.undo, null)
+  await refresh
+  assert.deepEqual(order(panel), ['Updated draft'])
+  assert.ok(!panel.refreshing && !panel.locked)
 })
 
 test('worktree read errors use the panel language and English as a fallback', async () => {
-  const cases = [
+  for (const [locale, message] of [
     ['zh-CN', 'Orca 暂时无法确认工作树状态，请刷新重试。'],
     ['fr-FR', 'Orca could not confirm worktree visibility. Refresh and try again.']
-  ] as const
-
-  for (const [locale, message] of cases) {
-    const host = mockHost({
-      requests: {
-        'visibility.projects': [{ id: 'docs', name: 'Documentation' }],
+  ]) {
+    const panel = createPanel(
+      {
         'visibility.list': () => {
-          const failure = visibilityError('visibility_status_unconfirmed')
-          throw hostError('action_failed', failure.message)
+          throw visibilityError('visibility_status_unconfirmed')
         }
-      }
-    })
-    const panel = await mount(panelModule, { host, locale })
-    try {
-      assert.ok(panel.find({ type: 'Text', text: message }))
-      assert.deepEqual(panel.errors, [])
-    } finally {
-      await panel.unmount()
-    }
+      },
+      locale
+    )
+    await panel.start(Promise.resolve(null))
+    assert.equal(panel.readError, message)
   }
 })

@@ -19,8 +19,8 @@
         "id": "worktree-visibility",
         "title": "Worktree Lens / 工作树视图",
         "icon": "filter",
-        "entry": "src/panel.tsx",
-        "ui": "components"
+        "entry": "src/panel.html",
+        "ui": "html"
       }
     ]
   }

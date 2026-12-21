@@ -1,4 +1,5 @@
 import type { OrcaWorkerApi } from 'orca/worker'
+import { copyWorktreeName } from './clipboard.ts'
 import { readCommitTimes } from './commitTimes.ts'
 import { visibilityError } from './localization.ts'
 import type { VisibilityResult } from './protocol.ts'
@@ -103,6 +104,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     readWorkspaceProject(workspaceId)
   )
   orca.panels.handle('visibility.list', ({ repoId }) => snapshot(repoId))
+  orca.panels.handle('visibility.copyName', input => copyWorktreeName(input?.name))
   orca.panels.handle('visibility.set', ({ repoId, paths, show }) => {
     if (typeof repoId !== 'string') throw visibilityError('visibility_invalid_project')
     const previous = pending.get(repoId)

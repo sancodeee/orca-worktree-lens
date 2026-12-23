@@ -180,7 +180,9 @@ function render() {
   refresh.setAttribute('aria-busy', String(panel.refreshing))
   get('#refresh span').textContent = panel.refreshing ? text.refreshing : text.refresh
   const available = panel.projects ?? []
-  projects.replaceChildren(...available.map(project => new Option(project.name, project.id)))
+  // Clear only the options so the select keeps its native display button.
+  projects.length = 0
+  for (const project of available) projects.add(new Option(project.name, project.id))
   if (!available.length) projects.add(new Option(text.chooseProject, ''))
   projects.value = panel.project
   projects.disabled = panel.locked || !available.length

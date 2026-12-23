@@ -141,6 +141,77 @@ option {
   background: var(--orca-popover);
   color: var(--orca-popover-foreground);
 }
+@supports (appearance: base-select) {
+  select,
+  select::picker(select) {
+    appearance: base-select;
+  }
+  select {
+    display: flex;
+    align-items: center;
+  }
+  select > button {
+    display: contents;
+    font: inherit;
+  }
+  selectedcontent {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  select::picker-icon {
+    display: none;
+  }
+  select:enabled:hover,
+  select:open {
+    border-color: var(--orca-muted-foreground);
+  }
+  select::picker(select) {
+    box-sizing: border-box;
+    width: anchor-size(width);
+    max-height: min(266px, calc(100% - 8px));
+    margin-block: 4px;
+    padding: 4px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--orca-popover, var(--orca-card));
+    border: 1px solid var(--orca-border);
+    border-radius: 8px;
+    box-shadow: 0 3px 10px #0002;
+  }
+  option {
+    display: block;
+    position: relative;
+    padding: 6px 32px 6px 8px;
+    border-radius: 6px;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    cursor: pointer;
+  }
+  option:hover {
+    background: var(--hover);
+  }
+  option:checked {
+    background: var(--orca-accent);
+    color: var(--orca-accent-foreground);
+    font-weight: 500;
+  }
+  option::checkmark {
+    content: '';
+    position: absolute;
+    right: 13px;
+    top: 50%;
+    width: 5px;
+    height: 10px;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: translateY(-60%) rotate(45deg);
+  }
+  option:focus-visible {
+    outline: 1px solid currentColor;
+    outline-offset: -1px;
+  }
+}
 .project::after,
 #sort-field::before {
   content: '';
@@ -200,6 +271,7 @@ nav button[aria-pressed='true'] {
   width: 4px;
   height: 4px;
 }
+.project:has(select:open)::after,
 #sort-field[aria-expanded='true']::before {
   transform: translateY(1px) rotate(225deg);
 }

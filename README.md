@@ -8,15 +8,9 @@
 
 ## 安装
 
-适用于本机 macOS 和 Windows，需 Orca 1.4.287 或更新版本。Windows 支持目前为预览版，需要 Git for Windows 和 Windows PowerShell 5.1。
+适用于本机 macOS 和 Windows，需 Orca 1.4.287 或更新版本。自 v0.1.5 起支持 Windows。请在 Windows 上安装 Git for Windows，并确保 Windows PowerShell 5.1 可用，以便复制工作树名称。
 
-Windows 预览版请克隆本仓库的 `main` 分支或解压预览包，在包含 `orca-plugin.json` 的目录内运行以下命令。GitHub 已发布的 v0.1.4 仅支持 macOS。
-
-```powershell
-orca plugin install .
-```
-
-macOS 也可以从 GitHub 安装已发布的版本。
+在 macOS 终端或 Windows PowerShell 中运行以下命令，从 GitHub 安装最新版本。
 
 ```sh
 orca plugin install sancodeee/orca-worktree-lens
@@ -41,13 +35,15 @@ Orca 原面板在项目名旁的 **「…」→「显示隐藏的工作树」** 
 
 ## 更新
 
-更新已安装的插件。
+如果通过 GitHub 仓库安装，请运行以下命令更新插件。
 
 ```sh
 orca plugin update sancodeee.worktree-visibility
 ```
 
 从 v0.1.2 或更早版本升级时，Orca 会要求确认工作区读取权限。插件用这个权限识别左侧当前工作区并跟随切换项目。
+
+如果此前从本地文件夹安装了 Windows 预览版，请先更新原文件夹中的代码，再运行 `orca plugin update local.worktree-visibility`。仅拉取代码不会更新已安装的副本。
 
 如果使用开发目录加载插件，可在目录内拉取更新。
 
@@ -86,7 +82,9 @@ npx --yes prettier@3.9.6 --ignore-path .gitignore --check .
 
 Worktree Lens manages external Git worktrees from Orca’s right sidebar and uses the same visibility settings as Orca. The panel follows Orca’s interface language and supports Simplified Chinese and English. Other languages use English.
 
-Requires Orca 1.4.287 or later on macOS or Windows. On Windows, install Git for Windows and use Windows PowerShell 5.1. Clone the `main` branch or extract the preview, then run `orca plugin install .` from the folder containing `orca-plugin.json`. The published v0.1.4 tag supports macOS only. On macOS, you can also run `orca plugin install sancodeee/orca-worktree-lens`.
+Requires Orca 1.4.287 or later on macOS or Windows. Windows support starts with v0.1.5. Install Git for Windows and make sure Windows PowerShell 5.1 is available for copying worktree names.
+
+Run `orca plugin install sancodeee/orca-worktree-lens` on either platform. To update a GitHub installation, run `orca plugin update sancodeee.worktree-visibility`. If you installed the Windows preview from a local folder, update the files in that folder first, then run `orca plugin update local.worktree-visibility`.
 
 Review the source and permissions before running the approval command printed by Orca. The trusted worker uses `workspace:read` to follow the focused project and Orca’s internal runtime to read local Git projects. Show, hide, and undo actions write visibility settings via the private `repo.update` method. This dependency may change with Orca updates and currently prevents community directory listing.
 

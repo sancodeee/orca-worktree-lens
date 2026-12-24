@@ -2,10 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { PluginBridgeApi } from 'orca/host'
 import type { MockRequests } from 'orca/testing'
-import { localizeError, visibilityError } from './localization.ts'
-import { WorktreePanel } from './panel.ts'
-import type { VisibilityResult } from './protocol.ts'
-import type { Worktree } from './visibility.ts'
+import { localizeError, visibilityError } from '../src/localization.ts'
+import { WorktreePanel } from '../src/panel.ts'
+import type { VisibilityResult } from '../src/protocol.ts'
+import type { Worktree } from '../src/visibility.ts'
 
 const docs = { id: 'docs', name: 'Documentation' }
 const app = { id: 'app', name: 'Application' }

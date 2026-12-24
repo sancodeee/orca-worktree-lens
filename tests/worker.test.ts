@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { setVisibility, snapshot } from './worker.ts'
-import type { Repo } from './runtime.ts'
+import { setVisibility, snapshot } from '../src/worker.ts'
+import type { Repo } from '../src/runtime.ts'
 
 const paths = ['D:\\项目\\Missing', 'D:\\项目\\Orphan', 'D:\\项目\\Normal']
 
@@ -81,6 +81,24 @@ test('source-level show blocks hide without changing imports or writing to Orca'
   assert.equal(result.worktrees[0].action, null)
   assert.deepEqual(result.blocked, [paths[0]])
   assert.deepEqual(writes, [])
+})
+
+test('a source change during hide restores imports without dropping concurrent additions', async () => {
+  const { data, repo, writes } = fixture()
+  repo.importedExternalWorktreePaths = [paths[0]]
+  const update = data.updateImports
+  data.updateImports = async (id, imported) => {
+    await update(id, imported)
+    if (writes.length === 1) {
+      repo.externalWorktreeVisibility = 'show'
+      repo.importedExternalWorktreePaths = [paths[1]]
+    }
+  }
+  const result = await setVisibility('test', [paths[0]], false, data)
+  assert.deepEqual(writes, [[], [paths[1], paths[0]]])
+  assert.deepEqual(result.changed, [])
+  assert.deepEqual(result.blocked, [paths[0]])
+  assert.equal(result.worktrees[0].action, null)
 })
 
 test('blocked paths keep their original spelling alongside a successful Windows match', async () => {

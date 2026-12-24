@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import test from 'node:test'
-import { readCommitTimes } from './commitTimes.ts'
-import { readCreatedAt, runtimeModulePath } from './runtime.ts'
+import { readCommitTimes } from '../src/commitTimes.ts'
+import { readCreatedAt, runtimeModulePath } from '../src/runtime.ts'
 
 test('Windows finds the bundled client beside Orca or via the relocated worker resources', () => {
   const client = 'D:\\应用\\Orca Beta\\resources\\app.asar.unpacked\\out\\cli\\runtime\\client.js'

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import test from 'node:test'
-import { clipboardCommand, copyWorktreeName } from './clipboard.ts'
+import { clipboardCommand, copyWorktreeName } from '../src/clipboard.ts'
 
 test('clipboard commands use absolute system executables and fixed arguments', () => {
   const windows = clipboardCommand('win32', 'D:\\Windows')

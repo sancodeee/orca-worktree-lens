@@ -12,7 +12,6 @@ export type Repo = VisibilitySettings & {
   executionHostId?: string
   sshConnectionId?: string
   connectionId?: string
-  importedExternalWorktreePaths?: string[]
   externalWorktreeInboxBaselinePaths?: string[]
 }
 

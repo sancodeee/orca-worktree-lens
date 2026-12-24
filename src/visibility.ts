@@ -15,6 +15,7 @@ export type VisibilitySettings = {
   externalWorktreeVisibility?: Visibility
   externalWorktreeVisibilityLegacy?: boolean
   agentWorktreeVisibility?: Visibility
+  importedExternalWorktreePaths?: string[]
   forgottenWorktreePaths?: string[]
   worktreeVisibilitySourcePreferences?: {
     builtIn?: Record<string, Visibility>
@@ -60,8 +61,6 @@ export function isExternalWorktree(row: DetectedWorktree): boolean {
 // Predict what Orca would show without the explicit import. More specific
 // sources take precedence over the repository's external-worktree default.
 function shownBySource(row: DetectedWorktree, settings: VisibilitySettings): boolean {
-  if (settings.forgottenWorktreePaths?.some(path => pathKey(path) === pathKey(row.path)))
-    return false
   const source = row.visibilitySource
   const preferences = settings.worktreeVisibilitySourcePreferences
   if (source?.kind === 'custom') return preferences?.custom?.[source.id] === 'show'
@@ -73,18 +72,17 @@ function shownBySource(row: DetectedWorktree, settings: VisibilitySettings): boo
   return settings.externalWorktreeVisibility === 'show'
 }
 
-export function classifyWorktree(
-  row: DetectedWorktree,
-  imported: readonly string[],
-  settings: VisibilitySettings = {}
-): Worktree {
-  const manuallyShown = imported.some(path => pathKey(path) === pathKey(row.path))
-  const canHide = manuallyShown && !shownBySource(row, settings)
-  return {
-    path: row.path,
-    name: row.displayName,
-    visible: row.visible,
-    action: !isExternalWorktree(row) ? null : !row.visible ? 'show' : canHide ? 'hide' : null
+// Index each repository's paths once per snapshot, never across refreshes.
+export function createActionResolver(settings: VisibilitySettings) {
+  const imported = new Set(settings.importedExternalWorktreePaths?.map(pathKey))
+  const forgotten = new Set(settings.forgottenWorktreePaths?.map(pathKey))
+  return (row: DetectedWorktree): Worktree['action'] => {
+    if (!isExternalWorktree(row)) return null
+    if (!row.visible) return 'show'
+    const key = pathKey(row.path)
+    if (!imported.has(key)) return null
+    if (forgotten.has(key)) return 'hide'
+    return shownBySource(row, settings) ? null : 'hide'
   }
 }
 

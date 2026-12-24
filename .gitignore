@@ -1,3 +1,9 @@
 .DS_Store
+Thumbs.db
+Desktop.ini
+
 node_modules/
 .orca/
+coverage/
+*.log
+*.zip

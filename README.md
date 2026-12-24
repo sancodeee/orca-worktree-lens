@@ -10,7 +10,7 @@
 
 适用于本机 macOS 和 Windows，需 Orca 1.4.287 或更新版本。Windows 支持目前为预览版，需要 Git for Windows 和 Windows PowerShell 5.1。
 
-Windows 预览版请解压本地包，在包含 `orca-plugin.json` 的目录内运行以下命令。GitHub 已发布的 v0.1.4 仅支持 macOS。
+Windows 预览版请克隆本仓库的 `main` 分支或解压预览包，在包含 `orca-plugin.json` 的目录内运行以下命令。GitHub 已发布的 v0.1.4 仅支持 macOS。
 
 ```powershell
 orca plugin install .
@@ -74,7 +74,9 @@ npx --yes prettier@3.9.6 --ignore-path .gitignore --check .
 - `src/panel.html`、`src/panel.css` 和 `src/view.ts` 渲染侧栏及右键菜单，`src/panel.ts` 管理项目、筛选、排序和选择状态。
 - `src/clipboard.ts` 在点击复制菜单项后，通过标准输入将名称传给 macOS 的 `pbcopy` 或 Windows PowerShell 的 `Set-Clipboard`，不读取剪贴板。
 - `src/worker.ts` 调用 Orca 共享设置，并在操作后确认实际结果。
+- `src/visibility.ts` 处理跨平台路径匹配、来源规则和手动导入记录。
 - `src/runtime.ts` 使用 Orca 安装包附带的本机运行时客户端。升级 Orca 后可通过原面板和插件的双向显示、隐藏操作验证兼容性。
+- `tests/` 存放自动化测试，`orca plugin test .` 会自动发现并运行它们。
 
 ## 许可证
 
@@ -84,7 +86,7 @@ npx --yes prettier@3.9.6 --ignore-path .gitignore --check .
 
 Worktree Lens manages external Git worktrees from Orca’s right sidebar and uses the same visibility settings as Orca. The panel follows Orca’s interface language and supports Simplified Chinese and English. Other languages use English.
 
-Requires Orca 1.4.287 or later on macOS or Windows. On Windows, install Git for Windows and use Windows PowerShell 5.1. Extract the preview and run `orca plugin install .` from the folder containing `orca-plugin.json`. The published v0.1.4 tag supports macOS only. On macOS, you can also run `orca plugin install sancodeee/orca-worktree-lens`.
+Requires Orca 1.4.287 or later on macOS or Windows. On Windows, install Git for Windows and use Windows PowerShell 5.1. Clone the `main` branch or extract the preview, then run `orca plugin install .` from the folder containing `orca-plugin.json`. The published v0.1.4 tag supports macOS only. On macOS, you can also run `orca plugin install sancodeee/orca-worktree-lens`.
 
 Review the source and permissions before running the approval command printed by Orca. The trusted worker uses `workspace:read` to follow the focused project and Orca’s internal runtime to read local Git projects. Show, hide, and undo actions write visibility settings via the private `repo.update` method. This dependency may change with Orca updates and currently prevents community directory listing.
 

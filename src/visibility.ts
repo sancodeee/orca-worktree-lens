@@ -20,8 +20,24 @@ export type Worktree = {
 
 const externalOwners = new Set(['external', 'unknown-legacy', 'agent-scratch'])
 
+export function isWindowsPath(path: string) {
+  return /^(?:[a-z]:[\\/]|\\\\|\/\/)/i.test(path)
+}
+
+// Only compare keys. Orca should always receive the original detected path.
 export function pathKey(path: string): string {
-  return path.normalize('NFC').replace(/\/+$/, '') || '/'
+  const value = path.normalize('NFC')
+  if (!isWindowsPath(value)) return value.replace(/\/+$/, '') || '/'
+  const normalized = value.replace(/[\\/]+/g, '/')
+  if (normalized.startsWith('/')) {
+    const unc = '/' + normalized.replace(/\/$/, '')
+    // The two WSL server aliases refer to the same case-sensitive Linux tree.
+    const wsl = unc.match(/^\/\/(?:wsl\.localhost|wsl\$)\/([^/]+)(\/.*)?$/i)
+    if (wsl) return '//wsl.localhost/' + wsl[1].toLowerCase() + (wsl[2] ?? '')
+    return unc.toLowerCase()
+  }
+  const drive = normalized.toLowerCase()
+  return drive.length === 3 ? drive : drive.replace(/\/$/, '')
 }
 
 export function isExternalWorktree(row: DetectedWorktree): boolean {

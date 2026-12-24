@@ -3,7 +3,26 @@ import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import test from 'node:test'
 import { readCommitTimes } from './commitTimes.ts'
-import { readCreatedAt } from './runtime.ts'
+import { readCreatedAt, runtimeModulePath } from './runtime.ts'
+
+test('Windows finds the bundled client beside Orca or via the relocated worker resources', () => {
+  const client = 'D:\\应用\\Orca Beta\\resources\\app.asar.unpacked\\out\\cli\\runtime\\client.js'
+  assert.equal(runtimeModulePath('win32', 'D:\\应用\\Orca Beta\\Orca.exe'), client)
+  assert.equal(
+    runtimeModulePath('win32', 'C:\\User Data\\orca-runtime.exe', 'D:\\应用\\Orca Beta\\resources'),
+    client
+  )
+  assert.equal(runtimeModulePath('win32', 'D:\\应用\\Orca Beta\\Orca.exe', 'relative'), client)
+  assert.throws(() => runtimeModulePath('linux', '/usr/bin/orca'), /unsupported_platform/)
+})
+
+test('macOS still resolves the outer app bundle when launched from a helper', () => {
+  const helper = '/Tools/Orca.app/Contents/Frameworks/Orca Helper.app/Contents/MacOS/Orca Helper'
+  assert.equal(
+    runtimeModulePath('darwin', helper),
+    '/Tools/Orca.app/Contents/Resources/app.asar.unpacked/out/cli/runtime/client.js'
+  )
+})
 
 test('creation time comes from the directory and is optional for unavailable checkouts', async () => {
   const directory = process.cwd()
@@ -22,7 +41,7 @@ test('commit lookups batch unique heads and only query newly seen commits on ref
   const requests: string[][] = []
   const query = async (_path: string, heads: Set<string>) => {
     requests.push([...heads])
-    return `100 ${first}\n200 ${second}\n300 ${next}\n`
+    return `100 ${first}\r\n200 ${second}\r\n300 ${next}\r\n`
   }
   const heads = [first, second, first, missing, '0'.repeat(40), undefined, '--all']
   const expected = new Map([

@@ -26,6 +26,41 @@ function createPanel(handlers: MockRequests, locale = 'zh-CN', render = () => {}
 
 const order = (panel: WorktreePanel) => panel.results.displayed.map(row => row.name)
 
+test('search accepts Git and Explorer separators and sends original Windows paths for undo', async () => {
+  const paths = ['D:\\我的项目\\Search-UI', 'D:/我的项目/search-api']
+  const rows = paths.map((path, index) => ({ ...draft, name: String(index), path }))
+  const writes: { paths: string[]; show: boolean }[] = []
+  const panel = createPanel({
+    'visibility.list': rows,
+    'visibility.set': ({ paths, show }) => {
+      writes.push({ paths, show })
+      return {
+        changed: paths,
+        blocked: [],
+        worktrees: rows.map(row => ({
+          ...row,
+          visible: show,
+          action: show ? 'hide' : 'show'
+        }))
+      }
+    }
+  })
+  await panel.start(Promise.resolve(null))
+  for (const term of ['d:/我的项目/search', '我的项目\\SEARCH']) {
+    panel.updateSearch(term)
+    assert.deepEqual(order(panel), ['0', '1'])
+  }
+  panel.selected = new Set(paths)
+  await panel.changeVisibility(panel.results.pathsToShow, true)
+  assert.ok(panel.undo)
+  await panel.changeVisibility(panel.undo.paths, panel.undo.show, true)
+  assert.deepEqual(writes, [
+    { paths, show: true },
+    { paths, show: false }
+  ])
+  assert.equal(panel.undo, null)
+})
+
 test('copy uses only the targeted display name and preserves selection, sort order and undo', async () => {
   const requests: unknown[] = []
   const row = { ...guide, name: 'feature/中文', action: null }

@@ -55,7 +55,8 @@ const english = {
   readFailed: 'Could not read Orca worktrees',
   unknownError: 'Could not read Orca state.',
   errors: {
-    visibility_unsupported_platform: 'This plugin requires a local Orca installation on macOS.',
+    visibility_unsupported_platform:
+      'This plugin requires a local Orca installation on macOS or Windows.',
     visibility_incompatible_runtime:
       'This Orca installation does not support the local connection.',
     visibility_invalid_project: 'Invalid project ID.',
@@ -122,7 +123,7 @@ const chinese: PanelText = {
   readFailed: '无法读取 Orca 工作树',
   unknownError: '无法读取 Orca 状态。',
   errors: {
-    visibility_unsupported_platform: '当前插件支持本机 macOS Orca。',
+    visibility_unsupported_platform: '请在本机 macOS 或 Windows 版 Orca 中使用此插件。',
     visibility_incompatible_runtime: '当前安装的 Orca 未提供兼容的本机连接。',
     visibility_invalid_project: '项目标识无效。',
     visibility_nonlocal_project: '请选择本机 Git 项目。',

@@ -8,19 +8,29 @@
 
 ## 安装
 
-适用于本机 macOS，需要 Orca 1.4.287 或更新版本。项目自动跟随已在 Orca 1.4.293 验证。
+适用于本机 macOS 和 Windows，需 Orca 1.4.287 或更新版本。Windows 支持目前为预览版，需要 Git for Windows 和 Windows PowerShell 5.1。
+
+Windows 预览版请解压本地包，在包含 `orca-plugin.json` 的目录内运行以下命令。GitHub 已发布的 v0.1.4 仅支持 macOS。
+
+```powershell
+orca plugin install .
+```
+
+macOS 也可以从 GitHub 安装已发布的版本。
 
 ```sh
 orca plugin install sancodeee/orca-worktree-lens
 ```
 
-插件通过 Orca 随附的本机运行时读取 Git 项目并更新工作树可见性，因此安装时需要按 Orca 提示确认受信任 worker 权限。安装后，打开右侧栏的筛选图标即可进入 **工作树视图**。
+安装时请查看 Orca 提示的权限和来源，确认信任后按提示执行带有 `--approve` 的命令。插件的受信任 worker 使用 `workspace:read` 跟随当前项目，并通过 Orca 随附的内部运行时读取本机 Git 项目。点击显示、隐藏或撤销时，worker 通过内部 `repo.update` 接口写入可见性设置。该接口可能随 Orca 升级而变化，当前版本尚未获社区目录批准。
+
+安装后，打开右侧栏的筛选图标即可进入 **工作树视图**。
 
 ## 使用
 
 1. 面板自动选中 Orca 左侧当前工作区所属的本机 Git 项目。也可以从下拉框临时查看其他项目，切换左侧项目时面板会再次跟随。
 2. 列表默认按本机工作树目录的创建时间倒序排列。有两条及以上结果时，点击列表右上角的排序字段可展开「创建时间」和「提交时间」两个选项。点击最右侧的箭头切换方向，向下表示倒序，向上表示正序。时间相同时保留 Orca 返回的顺序，时间未知的工作树始终排在末尾。
-3. 用「全部」「已显示」或「已隐藏」页签切换当前项目的列表。可同时按名称或路径搜索。
+3. 用「全部」「已显示」或「已隐藏」页签切换当前项目的列表。可同时按名称或路径搜索。Windows 路径支持 `D:\项目\分支` 和 `D:/项目/分支` 两种写法。
 4. 右键点击工作树所在行，选择「复制工作树名称」。即使有重名条目，也只复制这一行的名称，不含路径和状态。按 Esc 可取消。
 5. 点某一行的「显示」或「隐藏」。勾选条目后，列表上方会显示选中数量和可用的批量操作。
 6. 操作成功后可点「撤销」。点击「刷新」会收起操作提示，并显示旋转图标，直到重新读取完成。
@@ -62,7 +72,7 @@ npx --yes prettier@3.9.6 --ignore-path .gitignore --check .
 ```
 
 - `src/panel.html`、`src/panel.css` 和 `src/view.ts` 渲染侧栏及右键菜单，`src/panel.ts` 管理项目、筛选、排序和选择状态。
-- `src/clipboard.ts` 在点击复制菜单项后通过 macOS 的 `pbcopy` 写入名称，不读取剪贴板。
+- `src/clipboard.ts` 在点击复制菜单项后，通过标准输入将名称传给 macOS 的 `pbcopy` 或 Windows PowerShell 的 `Set-Clipboard`，不读取剪贴板。
 - `src/worker.ts` 调用 Orca 共享设置，并在操作后确认实际结果。
 - `src/runtime.ts` 使用 Orca 安装包附带的本机运行时客户端。升级 Orca 后可通过原面板和插件的双向显示、隐藏操作验证兼容性。
 
@@ -74,7 +84,9 @@ npx --yes prettier@3.9.6 --ignore-path .gitignore --check .
 
 Worktree Lens manages external Git worktrees from Orca’s right sidebar and uses the same visibility settings as Orca. The panel follows Orca’s interface language and supports Simplified Chinese and English. Other languages use English.
 
-On macOS with Orca 1.4.287 or later, run `orca plugin install sancodeee/orca-worktree-lens`. The plugin uses Orca’s bundled local runtime to read Git projects and update visibility. Approve the trusted worker when Orca prompts. When upgrading from v0.1.2 or earlier, approve workspace read access so the panel can follow the focused project.
+Requires Orca 1.4.287 or later on macOS or Windows. On Windows, install Git for Windows and use Windows PowerShell 5.1. Extract the preview and run `orca plugin install .` from the folder containing `orca-plugin.json`. The published v0.1.4 tag supports macOS only. On macOS, you can also run `orca plugin install sancodeee/orca-worktree-lens`.
+
+Review the source and permissions before running the approval command printed by Orca. The trusted worker uses `workspace:read` to follow the focused project and Orca’s internal runtime to read local Git projects. Show, hide, and undo actions write visibility settings via the private `repo.update` method. This dependency may change with Orca updates and currently prevents community directory listing.
 
 Open the filter icon in the right sidebar. Worktree Lens selects the local Git project of the workspace focused in Orca. You can use the dropdown to temporarily view another project. Switching projects in Orca brings the panel back in sync. Use **All**, **Shown**, or **Hidden** to filter the list. You can search by name or path, show or hide worktrees individually or in batches, and undo your last change.
 

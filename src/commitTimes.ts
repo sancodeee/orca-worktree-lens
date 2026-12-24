@@ -12,6 +12,8 @@ async function queryCommits(repoPath: string, heads: Set<string>): Promise<strin
     const { stdout } = await run(
       'git',
       [
+        '-C',
+        repoPath,
         '--no-lazy-fetch',
         '--no-replace-objects',
         'rev-list',
@@ -21,7 +23,7 @@ async function queryCommits(repoPath: string, heads: Set<string>): Promise<strin
         ...heads,
         '--'
       ],
-      { cwd: repoPath, timeout: 3000 }
+      { windowsHide: true, timeout: 3000 }
     )
     return stdout
   } catch {
@@ -49,7 +51,7 @@ export async function readCommitTimes(
   if (!missing.size) return times
 
   const output = await query(repoPath, missing)
-  for (const line of output.split('\n')) {
+  for (const line of output.split(/\r?\n/)) {
     const [seconds, head] = line.split(' ')
     const time = Number(seconds) * 1000
     if (missing.has(head) && Number.isSafeInteger(time)) times.set(head, time)

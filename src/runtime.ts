@@ -1,6 +1,6 @@
 import { stat } from 'node:fs/promises'
 import { createRequire } from 'node:module'
-import { isAbsolute, join } from 'node:path'
+import { isAbsolute, posix, win32 } from 'node:path'
 import { visibilityError } from './localization.ts'
 import type { DetectedWorktree } from './visibility.ts'
 
@@ -22,11 +22,30 @@ type Runtime = {
 
 let client: Runtime | undefined
 
+export function runtimeModulePath(platform: NodeJS.Platform, execPath: string, resources?: string) {
+  const clientPath = 'app.asar.unpacked/out/cli/runtime/client.js'
+  if (platform === 'win32') {
+    // Orca passes its resources directory to workers running outside the app folder.
+    const directory =
+      resources && win32.isAbsolute(resources)
+        ? resources
+        : win32.join(win32.dirname(execPath), 'resources')
+    return win32.join(directory, clientPath)
+  }
+  if (platform === 'darwin') {
+    const bundle = execPath.match(/^(.+?\.app)\/Contents\//)?.[1] || '/Applications/Orca.app'
+    return posix.join(bundle, 'Contents/Resources', clientPath)
+  }
+  throw visibilityError('visibility_unsupported_platform')
+}
+
 function runtimeClient(): Runtime {
   if (client) return client
-  if (process.platform !== 'darwin') throw visibilityError('visibility_unsupported_platform')
-  const bundle = process.execPath.match(/^(.+?\.app)\/Contents\//)?.[1] || '/Applications/Orca.app'
-  const modulePath = join(bundle, 'Contents/Resources/app.asar.unpacked/out/cli/runtime/client.js')
+  const modulePath = runtimeModulePath(
+    process.platform,
+    process.execPath,
+    process.env.ORCA_APP_RESOURCES_PATH
+  )
   try {
     // Use the running Orca build's transport and its own profile resolution.
     const require = createRequire(modulePath)

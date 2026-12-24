@@ -1,7 +1,7 @@
 import type { PluginBridgeApi } from 'orca/host'
 import { getText, localizeError } from './localization.ts'
 import type { Project } from './protocol.ts'
-import type { Worktree } from './visibility.ts'
+import { isWindowsPath, type Worktree } from './visibility.ts'
 
 export const visibilityFilters = ['all', 'shown', 'hidden'] as const
 export const sortFields = ['createdAt', 'committedAt'] as const
@@ -48,12 +48,16 @@ export class WorktreePanel {
   get results() {
     const rows = this.worktrees ?? []
     const query = this.search.trim().toLowerCase()
+    const windowsQuery = query.replaceAll('\\', '/')
     const mode = this.filter
     const shown = rows.filter(row => row.visible).length
     const displayed = rows.filter(
       row =>
         (mode === 'all' || row.visible === (mode === 'shown')) &&
-        (row.name.toLowerCase().includes(query) || row.path.toLowerCase().includes(query))
+        (row.name.toLowerCase().includes(query) ||
+          (isWindowsPath(row.path)
+            ? row.path.toLowerCase().replaceAll('\\', '/').includes(windowsQuery)
+            : row.path.toLowerCase().includes(query)))
     )
     // Only sort the filtered copy. Ties retain Orca's order and unknown times stay last.
     displayed.sort((left, right) => {

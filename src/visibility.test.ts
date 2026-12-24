@@ -4,7 +4,8 @@ import {
   classifyWorktree,
   changeImports,
   changeBaseline,
-  isExternalWorktree
+  isExternalWorktree,
+  pathKey
 } from './visibility.ts'
 
 const external = {
@@ -16,6 +17,24 @@ const external = {
   selectedCheckout: false,
   isBare: false
 }
+
+test('Windows imports use comparison keys without rewriting stored paths', () => {
+  const stored = ['C:\\项目\\Feature One\\', 'C:\\项目\\Feature One-more', 'D:\\项目\\Feature One']
+  const path = 'c:/项目/feature one'
+  assert.equal(classifyWorktree({ ...external, path }, stored).action, 'hide')
+  assert.deepEqual(changeImports(stored, [path], true), stored)
+  assert.deepEqual(changeImports(stored, [path], false), stored.slice(1))
+  assert.deepEqual(changeBaseline(stored, [path, 'D:\\新分支'], true), [...stored, 'D:\\新分支'])
+  assert.equal(pathKey('D:\\'), 'd:/')
+})
+
+test('UNC shares ignore case while WSL and POSIX preserve case-sensitive paths', () => {
+  assert.equal(pathKey('\\\\Server\\Share\\A\\'), pathKey('//server/share/a'))
+  assert.notEqual(pathKey('\\\\Server\\Share\\A'), pathKey('/server/share/a'))
+  assert.equal(pathKey('\\\\wsl$\\Ubuntu\\src\\A'), pathKey('//WSL.localhost/ubuntu/src/A'))
+  assert.notEqual(pathKey('\\\\wsl$\\Ubuntu\\src\\A'), pathKey('\\\\wsl$\\Ubuntu\\src\\a'))
+  assert.notEqual(pathKey('/src/a\\b'), pathKey('/src/a/b'))
+})
 
 test('only manually shown external worktrees offer hide', () => {
   assert.equal(classifyWorktree(external, ['/work/alpha']).action, 'hide')

@@ -50,6 +50,26 @@ test('only manually shown external worktrees offer hide', () => {
   )
 })
 
+test('specific source preferences and forgotten paths override the repository default', () => {
+  const imported = [external.path]
+  const settings = {
+    externalWorktreeVisibility: 'show',
+    agentWorktreeVisibility: 'hide',
+    worktreeVisibilitySourcePreferences: { builtIn: { agent: 'show' }, custom: { dev: 'hide' } }
+  } as const
+  const agent = { ...external, ownership: 'agent-scratch' }
+  const builtIn = { ...agent, visibilitySource: { kind: 'built-in', id: 'agent' } } as const
+  const custom = { ...external, visibilitySource: { kind: 'custom', id: 'dev' } } as const
+  assert.equal(classifyWorktree(external, imported, settings).action, null)
+  assert.equal(classifyWorktree(agent, imported, settings).action, 'hide')
+  assert.equal(classifyWorktree(builtIn, imported, settings).action, null)
+  assert.equal(classifyWorktree(custom, imported, settings).action, 'hide')
+  assert.equal(
+    classifyWorktree(builtIn, imported, { ...settings, forgottenWorktreePaths: imported }).action,
+    'hide'
+  )
+})
+
 test('the list only counts external linked worktrees and skips Orca-owned or selected checkouts', () => {
   const result = [
     external,

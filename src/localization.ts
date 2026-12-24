@@ -53,7 +53,9 @@ const english = {
   },
   updateFailed: 'Visibility update incomplete',
   readFailed: 'Could not read Orca worktrees',
-  unknownError: 'Could not read Orca state.',
+  unknownError: 'The operation failed. Refresh and try again.',
+  invalidResponse: 'The plugin returned an invalid response. Refresh and try again.',
+  permissionError: 'Check the plugin permissions in Orca and try again.',
   errors: {
     visibility_unsupported_platform:
       'This plugin requires a local Orca installation on macOS or Windows.',
@@ -64,6 +66,11 @@ const english = {
     visibility_status_unconfirmed:
       'Orca could not confirm worktree visibility. Refresh and try again.',
     visibility_invalid_selection: 'Invalid worktree selection.',
+    unknown_method: 'This version does not support the operation. Check for updates.',
+    rate_limited: 'Too many requests. Try again in a moment.',
+    conflict: 'The worktree state changed. Refresh and try again.',
+    too_large: 'The request or response is too large. Try a smaller selection.',
+    cancelled: 'The operation was cancelled.',
     timeout: 'The request timed out. Refresh and try again.',
     unavailable: 'The plugin worker is unavailable. Refresh and try again.'
   }
@@ -121,7 +128,9 @@ const chinese: PanelText = {
   },
   updateFailed: '可见性变更未完成',
   readFailed: '无法读取 Orca 工作树',
-  unknownError: '无法读取 Orca 状态。',
+  unknownError: '操作失败，请刷新后重试。',
+  invalidResponse: '插件返回的数据格式无效，请刷新后重试。',
+  permissionError: '请检查 Orca 中的插件权限后重试。',
   errors: {
     visibility_unsupported_platform: '请在本机 macOS 或 Windows 版 Orca 中使用此插件。',
     visibility_incompatible_runtime: '当前安装的 Orca 未提供兼容的本机连接。',
@@ -129,6 +138,11 @@ const chinese: PanelText = {
     visibility_nonlocal_project: '请选择本机 Git 项目。',
     visibility_status_unconfirmed: 'Orca 暂时无法确认工作树状态，请刷新重试。',
     visibility_invalid_selection: '工作树选择无效。',
+    unknown_method: '当前版本不支持此操作，请检查更新。',
+    rate_limited: '请求过于频繁，请稍后重试。',
+    conflict: '工作树状态已变化，请刷新后重试。',
+    too_large: '请求或返回的数据量过大，请减少选中项后重试。',
+    cancelled: '操作已取消。',
     timeout: '请求超时，请刷新重试。',
     unavailable: '插件的后台进程暂不可用，请刷新重试。'
   }
@@ -147,11 +161,16 @@ export function visibilityError(code: Extract<ErrorCode, `visibility_${string}`>
 
 export function localizeError(error: unknown, locale: string): string {
   const text = getText(locale)
-  if (!(error instanceof Error)) return text.unknownError
-  const workerCode = error.message.match(/^(visibility_[a-z_]+): /)?.[1]
-  const code = workerCode ?? ('code' in error ? error.code : undefined)
+  const details = typeof error === 'object' && error !== null ? error : {}
+  const message = 'message' in details && typeof details.message === 'string' ? details.message : ''
+  if (message.includes('answered with a non-JSON value')) return text.invalidResponse
+  const workerCode = message.match(/^(visibility_[a-z_]+): /)?.[1]
+  const code = workerCode ?? ('code' in details ? details.code : undefined)
+  if (code === 'capability_denied' || code === 'consent_required' || code === 'not_permitted') {
+    return text.permissionError
+  }
   if (typeof code === 'string' && Object.hasOwn(text.errors, code)) {
     return text.errors[code as ErrorCode]
   }
-  return error.message || text.unknownError
+  return text.unknownError
 }

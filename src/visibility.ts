@@ -5,8 +5,21 @@ export type DetectedWorktree = {
   displayName: string
   visible: boolean
   ownership: string
+  visibilitySource?: { kind: 'built-in' | 'custom'; id: string }
   selectedCheckout: boolean
   isBare: boolean
+}
+
+type Visibility = 'show' | 'hide'
+export type VisibilitySettings = {
+  externalWorktreeVisibility?: Visibility
+  externalWorktreeVisibilityLegacy?: boolean
+  agentWorktreeVisibility?: Visibility
+  forgottenWorktreePaths?: string[]
+  worktreeVisibilitySourcePreferences?: {
+    builtIn?: Record<string, Visibility>
+    custom?: Record<string, Visibility>
+  }
 }
 
 export type Worktree = {
@@ -44,13 +57,34 @@ export function isExternalWorktree(row: DetectedWorktree): boolean {
   return !row.selectedCheckout && !row.isBare && externalOwners.has(row.ownership)
 }
 
-export function classifyWorktree(row: DetectedWorktree, imported: readonly string[]): Worktree {
+// Predict what Orca would show without the explicit import. More specific
+// sources take precedence over the repository's external-worktree default.
+function shownBySource(row: DetectedWorktree, settings: VisibilitySettings): boolean {
+  if (settings.forgottenWorktreePaths?.some(path => pathKey(path) === pathKey(row.path)))
+    return false
+  const source = row.visibilitySource
+  const preferences = settings.worktreeVisibilitySourcePreferences
+  if (source?.kind === 'custom') return preferences?.custom?.[source.id] === 'show'
+  if (source?.kind === 'built-in') {
+    return (preferences?.builtIn?.[source.id] ?? settings.agentWorktreeVisibility) === 'show'
+  }
+  if (row.ownership === 'agent-scratch') return settings.agentWorktreeVisibility === 'show'
+  if (row.ownership === 'unknown-legacy' && settings.externalWorktreeVisibilityLegacy) return true
+  return settings.externalWorktreeVisibility === 'show'
+}
+
+export function classifyWorktree(
+  row: DetectedWorktree,
+  imported: readonly string[],
+  settings: VisibilitySettings = {}
+): Worktree {
   const manuallyShown = imported.some(path => pathKey(path) === pathKey(row.path))
+  const canHide = manuallyShown && !shownBySource(row, settings)
   return {
     path: row.path,
     name: row.displayName,
     visible: row.visible,
-    action: !isExternalWorktree(row) ? null : !row.visible ? 'show' : manuallyShown ? 'hide' : null
+    action: !isExternalWorktree(row) ? null : !row.visible ? 'show' : canHide ? 'hide' : null
   }
 }
 

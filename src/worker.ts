@@ -20,28 +20,34 @@ import {
 } from './visibility.ts'
 
 const pending = new Map<string, Promise<VisibilityResult>>()
+const worktreeData = { readRepo, detectWorktrees, readCommitTimes, readCreatedAt, updateImports }
 
-async function snapshot(repoId: string) {
-  const repo = await readRepo(repoId)
+export async function snapshot(repoId: string, data = worktreeData) {
+  const repo = await data.readRepo(repoId)
   const imported = repo.importedExternalWorktreePaths ?? []
-  const rows = (await detectWorktrees(repoId)).filter(isExternalWorktree)
-  const commitTimes = await readCommitTimes(
+  const rows = (await data.detectWorktrees(repoId)).filter(isExternalWorktree)
+  const commitTimes = await data.readCommitTimes(
     repo.path,
     rows.map(row => row.head)
   )
   return Promise.all(
-    rows.map(async row => ({
-      ...classifyWorktree(row, imported),
-      createdAt: await readCreatedAt(row.path),
-      committedAt: row.head ? commitTimes.get(row.head) : undefined
-    }))
+    rows.map(async row => {
+      const worktree = classifyWorktree(row, imported, repo)
+      const createdAt = await data.readCreatedAt(row.path)
+      const committedAt = row.head ? commitTimes.get(row.head) : undefined
+      // Orca validates JSON before serialization, so unknown times must be absent.
+      if (createdAt !== undefined) worktree.createdAt = createdAt
+      if (committedAt !== undefined) worktree.committedAt = committedAt
+      return worktree
+    })
   )
 }
 
-async function setVisibility(
+export async function setVisibility(
   repoId: string,
   paths: string[],
-  show: boolean
+  show: boolean,
+  data = worktreeData
 ): Promise<VisibilityResult> {
   if (
     !Array.isArray(paths) ||
@@ -52,8 +58,8 @@ async function setVisibility(
     throw visibilityError('visibility_invalid_selection')
   }
 
-  const before = await snapshot(repoId)
-  const requestedPaths = new Set(paths.map(pathKey))
+  const before = await snapshot(repoId, data)
+  const requestedPaths = new Map(paths.map(path => [pathKey(path), path]))
   const selected = before.filter(row => requestedPaths.has(pathKey(row.path)))
   const action = show ? 'show' : 'hide'
   const targets = selected.filter(row => row.action === action).map(row => row.path)
@@ -61,19 +67,19 @@ async function setVisibility(
     .filter(row => row.visible !== show && row.action !== action)
     .map(row => row.path)
   for (const row of selected) requestedPaths.delete(pathKey(row.path))
-  blocked.push(...requestedPaths)
+  blocked.push(...requestedPaths.values())
   if (!targets.length) return { worktrees: before, changed: [], blocked }
 
   // Re-read the shared settings directly before the full-list patch.
-  const latest = await readRepo(repoId)
+  const latest = await data.readRepo(repoId)
   const previous = latest.importedExternalWorktreePaths ?? []
-  await updateImports(
+  await data.updateImports(
     repoId,
     changeImports(previous, targets, show),
     changeBaseline(latest.externalWorktreeInboxBaselinePaths ?? [], targets, show)
   )
 
-  let after = await snapshot(repoId)
+  let after = await snapshot(repoId, data)
   const effective = new Map(after.map(row => [pathKey(row.path), row.visible]))
   const changed = targets.filter(path => effective.get(pathKey(path)) === show)
   const failed = targets.filter(path => effective.get(pathKey(path)) !== show)
@@ -87,12 +93,12 @@ async function setVisibility(
         previous.some(record => pathKey(record) === pathKey(path))
     )
     if (restore.length) {
-      const current = await readRepo(repoId)
-      await updateImports(
+      const current = await data.readRepo(repoId)
+      await data.updateImports(
         repoId,
         changeImports(current.importedExternalWorktreePaths ?? [], restore, true)
       )
-      after = await snapshot(repoId)
+      after = await snapshot(repoId, data)
     }
   }
   return { worktrees: after, changed, blocked: [...blocked, ...failed] }

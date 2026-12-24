@@ -2,9 +2,9 @@ import { stat } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { isAbsolute, posix, win32 } from 'node:path'
 import { visibilityError } from './localization.ts'
-import type { DetectedWorktree } from './visibility.ts'
+import type { DetectedWorktree, VisibilitySettings } from './visibility.ts'
 
-export type Repo = {
+export type Repo = VisibilitySettings & {
   id: string
   path: string
   displayName: string

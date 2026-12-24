@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { PluginBridgeApi } from 'orca/host'
 import type { MockRequests } from 'orca/testing'
-import { visibilityError } from './localization.ts'
+import { localizeError, visibilityError } from './localization.ts'
 import { WorktreePanel } from './panel.ts'
 import type { VisibilityResult } from './protocol.ts'
 import type { Worktree } from './visibility.ts'
@@ -320,4 +320,17 @@ test('worktree read errors use the panel language and English as a fallback', as
     await panel.start(Promise.resolve(null))
     assert.equal(panel.readError, message)
   }
+})
+
+test('bridge errors have localized messages even without a plugin-specific code', () => {
+  for (const method of ['visibility.list', 'visibility.set']) {
+    const failure = Object.assign(new Error(method + ' answered with a non-JSON value'), {
+      code: 'action_failed'
+    })
+    assert.match(localizeError(failure, 'zh-CN'), /返回.*格式/)
+    assert.match(localizeError(failure, 'en'), /invalid response/)
+  }
+  assert.match(localizeError({ code: 'capability_denied' }, 'zh-CN'), /权限/)
+  assert.match(localizeError(new Error('unhandled failure'), 'zh-CN'), /重试/)
+  assert.match(localizeError(Object.assign(new Error('failed'), { code: 'timeout' }), 'zh'), /超时/)
 })
